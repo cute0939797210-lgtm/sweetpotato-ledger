@@ -1,4 +1,6 @@
 import { holidayName } from "../lib/holidays.js";
+import { birthdaysOf, birthdaysOn, saveBirthdays } from "../lib/birthdays.js";
+import { lunarLabel } from "../lib/lunar.js";
 import * as React from "react";
 import {
   Badge,
@@ -1125,8 +1127,101 @@ const isTravel = (e) => !!e && !e.market_id && (e.note ?? "").startsWith(TRAVEL)
 
 const E1 = (plan) => (plan.note ?? "").replace(/^出國[・：:\s]*/, "");
 
+function BirthdayCard() {
+  let t = useStore();
+  let { saving, run } = useSaver();
+  let list = birthdaysOf(t);
+  let [open, setOpen] = React.useState(false);
+  let [f, setF] = React.useState({ name: "", cal: "solar", m: "1", d: "1" });
+  let maxDay = f.cal === "lunar" ? 30 : [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][Number(f.m) - 1];
+  let save = async (next, msg) => {
+    if (await run(() => saveBirthdays(next), msg)) t.reload?.();
+  };
+  let add = async () => {
+    if (!f.name.trim()) return;
+    let item = { id: Date.now().toString(36), name: f.name.trim(), cal: f.cal, m: Number(f.m), d: Math.min(Number(f.d), maxDay) };
+    await save([...list, item], "已加入生日");
+    setF({ name: "", cal: f.cal, m: "1", d: "1" });
+    setOpen(false);
+  };
+  let label = (b) => (b.cal === "lunar" ? `農曆 ${lunarLabel(b.m, b.d)}` : `國曆 ${b.m} 月 ${b.d} 日`);
+  return (
+    <Card className="mb-3 p-4">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-[1.05rem] font-bold">🎂 家人生日（每年自動出現）</span>
+        {!open && (
+          <Btn kind="ghost" className="!min-h-9 !px-3 !py-1 text-sm" onClick={() => setOpen(true)}>
+            ＋加生日
+          </Btn>
+        )}
+      </div>
+      {list.length === 0 && !open && <p className="text-sm text-muted">還沒加入。按「＋加生日」，國曆、農曆都可以。</p>}
+      {[...list]
+        .sort((x, y) => (x.cal === y.cal ? x.m * 40 + x.d - (y.m * 40 + y.d) : x.cal === "solar" ? -1 : 1))
+        .map((b) => (
+          <div key={b.id} className="flex items-center justify-between border-b border-line py-2 last:border-0">
+            <span>
+              <b className="text-skin">{b.name}</b> <span className="text-sm text-muted">{label(b)}</span>
+            </span>
+            <button
+              type="button"
+              className="text-sm font-bold text-muted underline"
+              disabled={saving}
+              onClick={() => {
+                if (window.confirm(`刪掉「${b.name}」的生日？`)) save(list.filter((x) => x.id !== b.id), "已刪除");
+              }}
+            >
+              刪除
+            </button>
+          </div>
+        ))}
+      {open && (
+        <div className="mt-2 rounded-xl bg-sunk p-3">
+          <Field label="誰的生日">
+            <input className="field" placeholder="例如：媽媽" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          </Field>
+          <Segmented
+            className="mb-3"
+            value={f.cal}
+            onChange={(v) => setF({ ...f, cal: v })}
+            options={[
+              { value: "solar", label: "國曆" },
+              { value: "lunar", label: "農曆" },
+            ]}
+          />
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            <select className="field" aria-label="月" value={f.m} onChange={(e) => setF({ ...f, m: e.target.value })}>
+              {Array.from({ length: 12 }, (_, k) => (
+                <option key={k} value={k + 1}>
+                  {f.cal === "lunar" ? `${["正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "冬", "臘"][k]}月` : `${k + 1} 月`}
+                </option>
+              ))}
+            </select>
+            <select className="field" aria-label="日" value={Math.min(Number(f.d), maxDay)} onChange={(e) => setF({ ...f, d: e.target.value })}>
+              {Array.from({ length: maxDay }, (_, k) => (
+                <option key={k} value={k + 1}>
+                  {f.cal === "lunar" ? lunarLabel(1, k + 1).slice(2) : `${k + 1} 日`}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <Btn kind="ghost" className="flex-1" onClick={() => setOpen(false)}>
+              取消
+            </Btn>
+            <Btn kind="primary" className="flex-1" disabled={saving || !f.name.trim()} onClick={add}>
+              加入
+            </Btn>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export function PlanCalendar({ compact } = {}) {
   let t = useStore();
+  let bdays = birthdaysOf(t);
   let a = useRemove();
   let { saving, run } = useSaver();
   let s = today_();
@@ -1411,7 +1506,7 @@ export function PlanCalendar({ compact } = {}) {
                 key={z}
                 type="button"
                 onClick={() => G(z)}
-                aria-label={`${z}${holidayName(z) ? ` ${holidayName(z)}` : ""} ${ge ? (Oe ? Oe.name : Tt ? "出國" : "休息") : "未安排"}`}
+                aria-label={`${z}${holidayName(z) ? ` ${holidayName(z)}` : ""}${birthdaysOn(bdays, z).map((b) => ` ${b.name}生日`).join("")} ${ge ? (Oe ? Oe.name : Tt ? "出國" : "休息") : "未安排"}`}
                 className={cx(
                   "flex min-h-16 flex-col items-center rounded-lg px-0.5 pt-1 text-left active:brightness-95",
                   ge
@@ -1439,6 +1534,11 @@ export function PlanCalendar({ compact } = {}) {
                 {holidayName(z) && (
                   <span className="text-center text-[0.6rem] font-bold leading-tight text-warn">{holidayName(z)}</span>
                 )}
+                {birthdaysOn(bdays, z).map((b) => (
+                  <span key={b.id} className="text-center text-[0.6rem] font-bold leading-tight text-skin">
+                    🎂{b.name}
+                  </span>
+                ))}
                 {ge && (
                   <span
                     className={cx(
@@ -1470,10 +1570,11 @@ export function PlanCalendar({ compact } = {}) {
           <p className="mt-2 text-sm text-muted">
             點日期安排市場；記帳時會自動帶出這天的市場和租金。
             <span className="font-bold text-leaf">綠色＝租金已預付</span>，橘色＝還沒付，白底灰字＝已經過去（已結清），
-            <span className="font-bold text-plan">藍色＝出國</span>，<span className="font-bold text-warn">紅字＝國定假日</span>。
+            <span className="font-bold text-plan">藍色＝出國</span>，<span className="font-bold text-warn">紅字＝國定假日</span>，<span className="font-bold text-skin">🎂＝家人生日</span>。
           </p>
         )}
       </Card>
+      {!compact && <BirthdayCard />}
       {!compact && (
         <Card className="mb-3 p-4">
           <div className="mb-2 text-[1.05rem] font-bold">{Ge} 月租金統計</div>

@@ -1,0 +1,15 @@
+import { chromium } from '/home/claude/.npm-global/lib/node_modules/playwright/index.mjs';
+import { install } from './mock.mjs';
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const log=[]; await install(ctx, log);
+const p = await ctx.newPage(); await p.clock.install({ time: new Date('2026-12-02T15:00:00+08:00') }); const errs=[]; p.on('pageerror', e=>errs.push(e.message));
+await p.goto('http://127.0.0.1:8091/'); await p.fill('input[type=email]', 'a@b.c'); await p.fill('input[type=password]', 'pw'); await p.click('button[type=submit]'); await p.waitForTimeout(2000);
+await p.goto('http://127.0.0.1:8091/#/settings/markets'); await p.waitForTimeout(1500);
+await p.click('text=＋加生日'); await p.fill('input[placeholder="例如：媽媽"]', '媽媽'); await p.click('[role=radiogroup] >> text=農曆');
+await p.selectOption('select[aria-label="月"]', '10'); await p.selectOption('select[aria-label="日"]', '24');
+await p.click('button:has-text("加入")'); await p.waitForTimeout(1500);
+await p.click('text=＋加生日'); await p.fill('input[placeholder="例如：媽媽"]', '爸爸');
+await p.selectOption('select[aria-label="月"]', '12'); await p.selectOption('select[aria-label="日"]', '25');
+await p.click('button:has-text("加入")'); await p.waitForTimeout(1500);
+await p.screenshot({ path: '/home/claude/sp/test/bd.png', fullPage: true });
+console.log(errs, log.filter(l=>l.includes('app_settings')));
+await b.close();
