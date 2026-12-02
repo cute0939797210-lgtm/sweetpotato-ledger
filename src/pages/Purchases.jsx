@@ -3,6 +3,7 @@ import {
   Badge,
   Btn,
   Card,
+  cx,
   Empty,
   ErrorBox,
   Field,
@@ -51,7 +52,7 @@ export function Purchases({ route }) {
     return <PurchaseEdit id={null} />;
   }
   if (t === "swap") {
-    return <SwapForm />;
+    return <SwapForm route={route} />;
   }
   if (t === "order" && route.parts[2]) {
     return <PurchaseEdit id={route.parts[2]} />;
@@ -65,7 +66,7 @@ export function Purchases({ route }) {
       title="進貨"
       actions={
         <div className="flex gap-2">
-          <Btn href="#/purchases/swap">🔁 調換</Btn>
+          <Btn href="#/purchases/swap">🔁 轉出／調貨</Btn>
           <Btn kind="primary" href="#/purchases/new">＋進貨</Btn>
         </div>
       }
@@ -326,7 +327,7 @@ function PurchaseForm({ existing }) {
     <Page title={existing ? "編輯進貨單" : "新增進貨"} backTo="/purchases">
       {!existing && (
         <a href="#/purchases/swap" className="mb-3 flex min-h-12 items-center gap-3 rounded-2xl bg-sunk px-4 font-bold active:opacity-80">
-          <span aria-hidden>🔁</span><span className="flex-1">跟阿基調換大中小包？用「大小調換」</span><span aria-hidden>›</span>
+          <span aria-hidden>🔁</span><span className="flex-1">轉給阿基／調貨／換大小</span><span aria-hidden>›</span>
         </a>
       )}
       <Card className="mb-4">
@@ -347,7 +348,7 @@ function PurchaseForm({ existing }) {
           </Field>
         </div>
       </Card>
-      <Section title="品項" aside=<span className="text-sm text-muted">數量可填負數＝調出／借出</span>>
+      <Section title="品項" aside=<span className="text-sm text-muted">按「＋／−」切換進來或出去</span>>
         <Card>
           {g.map((U, W) => (
             <div key={W} className="mb-3 border-b border-line pb-3 last:mb-0 last:border-b-0 last:pb-0">
@@ -378,19 +379,33 @@ function PurchaseForm({ existing }) {
                   ×
                 </button>
               </div>
-              <div className="grid grid-cols-[1fr_1.3fr_1fr] items-center gap-2">
-                <input
-                  className="field tnum text-center text-lg font-bold"
-                  inputMode="decimal"
-                  aria-label="數量"
-                  placeholder="數量"
-                  value={U.quantity}
-                  onChange={(K) =>
-                    T(W, {
-                      quantity: K.target.value,
-                    })
-                  }
-                />
+              <div className="grid grid-cols-[1.2fr_1.2fr_0.9fr] items-center gap-2">
+                <div className="flex min-w-0 gap-1">
+                  {/* 手機數字鍵盤打不出負號：用按鈕切換正負 */}
+                  <button
+                    type="button"
+                    aria-label={String(U.quantity).trim().startsWith("-") ? "改成進來（正數）" : "改成出去（負數）"}
+                    className={cx("h-12 w-10 shrink-0 rounded-xl border-[1.5px] text-xl font-bold", String(U.quantity).trim().startsWith("-") ? "border-skin bg-skin-soft text-skin" : "border-line text-leaf")}
+                    onClick={() => {
+                      const q = String(U.quantity).trim();
+                      T(W, { quantity: q.startsWith("-") ? q.slice(1) : "-" + q });
+                    }}
+                  >
+                    {String(U.quantity).trim().startsWith("-") ? "−" : "＋"}
+                  </button>
+                  <input
+                    className="field tnum min-w-0 text-center text-lg font-bold"
+                    inputMode="decimal"
+                    aria-label="數量"
+                    placeholder="數量"
+                    value={String(U.quantity).replace(/^-/, "")}
+                    onChange={(K) => {
+                      const neg = String(U.quantity).trim().startsWith("-");
+                      const v = K.target.value.replace(/^-/, "");
+                      T(W, { quantity: neg ? "-" + v : v });
+                    }}
+                  />
+                </div>
                 <MoneyInput
                   compact
                   value={U.unitPrice}
@@ -465,36 +480,99 @@ function PurchaseForm({ existing }) {
   );
 }
 
-// 跟供應商（例如阿基）調換大中小：給出去幾包、換回來幾包
-//   存成一張進貨單：換出 = 負數、換進 = 正數，同一個單價 → 包數一樣時金額 0，不用付錢
-//   包數不一樣時，差額會記在供應商帳款（多拿 = 欠對方，少拿 = 對方欠你）
+// 轉出／調貨／大小調換（主要是跟阿基）
+//   都存成一張「進貨單」（供應商 = 對方），不用打負數：
+//   * 轉出：我們先跟三峽進貨、先付錢，再把幾包轉給對方 → 倉庫少、對方欠我們（含運費、手續費）
+//   * 調貨：借給對方（倉庫少、對方欠我們）或跟對方借（倉庫多、我們欠對方），可加運費
+//   * 大小調換：換出去幾包、換回來幾包，同一個單價；包數一樣就不用付錢
+//   運費、手續費用「不算庫存、不算損益」的品項記，只影響供應商帳款
 export const SWAP_NOTE = "大小調換";
-function SwapForm() {
+export const OUT_NOTE = "轉出";
+export const LEND_NOTE = "調貨";
+const FEE_ITEMS = { freight: "運費", fee: "手續費" };
+async function feeItemId(store, key) {
+  const name = FEE_ITEMS[key];
+  const found = store.items.find((x) => x.name === name && !x.track_inventory);
+  if (found) return found.id;
+  const rows = await db.insert("items", { name, short_name: name, unit: "筆", default_price: 0, track_inventory: false, is_active: false, sort_order: 90 });
+  if (Array.isArray(rows) && rows[0]?.id) return rows[0].id;
+  const again = await db.select("items", { where: [eq("name", name), isNull("deleted_at")], limit: 1 });
+  return again[0]?.id;
+}
+const MODES = [
+  { value: "out", label: "轉出" },
+  { value: "lend", label: "調貨" },
+  { value: "swap", label: "大小調換" },
+];
+function SwapForm({ route }) {
   let t = useStore();
   let { saving, run } = useSaver();
   const items = t.items.filter((x) => x.is_active && x.track_inventory);
   const akee = t.suppliers.find((x) => x.is_active && x.name.includes("阿基"));
+  const [mode, setMode] = React.useState(route?.query?.get("mode") || "out");
   let [date, setDate] = React.useState(today_());
   let [sup, setSup] = React.useState(akee?.id ?? t.suppliers.find((x) => x.is_active)?.id ?? "");
+  // 轉出、調貨：品項、包數、單價
+  const newRow = () => ({ item: items.find((x) => x.short_name === "小")?.id ?? items[0]?.id ?? "", qty: "", price: "" });
+  const [rows, setRows] = React.useState([newRow()]);
+  const [dir, setDir] = React.useState("give"); // 調貨：give 借給對方、take 跟對方借
+  const [freight, setFreight] = React.useState("");
+  const [fee, setFee] = React.useState("");
+  // 大小調換
   const newPair = () => ({ outItem: items[0]?.id ?? "", outQty: "", inItem: items[1]?.id ?? items[0]?.id ?? "", inQty: "" });
   let [pairs, setPairs] = React.useState([newPair()]);
   let [price, setPrice] = React.useState("");
   let [note, setNote] = React.useState("");
   let [err, setErr] = React.useState(null);
   const setPair = (i, patch) => setPairs((ps) => ps.map((x, k) => (k === i ? { ...x, ...patch } : x)));
-  // 單價預設：換出去那種最近一次的進貨價
+  const setRow = (i, patch) => setRows((rs) => rs.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  // 單價預設：那種地瓜最近一次的進貨價
+  const lastPrice = (id) => db.rpc("last_purchase_price", { p_item: id }).then((v) => (Number(v) > 0 ? String(Number(v)) : "")).catch(() => "");
+  React.useEffect(() => {
+    rows.forEach((r, i) => { if (r.item && r.price === "") lastPrice(r.item).then((v) => v && setRow(i, { price: v })); });
+  }, [rows.map((r) => r.item + (r.price === "" ? "?" : "")).join()]);
   React.useEffect(() => {
     const id = pairs[0]?.outItem;
     if (!id || price !== "") return;
-    db.rpc("last_purchase_price", { p_item: id }).then((v) => { if (Number(v) > 0) setPrice((p) => (p === "" ? String(Number(v)) : p)); }).catch(() => {});
+    lastPrice(id).then((v) => v && setPrice((p) => (p === "" ? v : p)));
   }, [pairs[0]?.outItem]);
   const short = (id) => t.item(id)?.short_name ?? t.item(id)?.name ?? "";
-  const unit = parseMoney(price)?.amount ?? 0;
+  const supName = t.supplier(sup)?.name ?? "對方";
+  const amt = (v) => parseMoney(v)?.amount ?? 0;
+  // 轉出／調貨的金額
+  const goods = rows.reduce((a, r) => a + (Number(r.qty) || 0) * amt(r.price), 0);
+  const extra = amt(freight) + (mode === "out" ? amt(fee) : 0);
+  const total = Math.round((goods + extra) * 100) / 100;
+  const owesUs = mode === "out" || dir === "give";
+  // 大小調換的金額
+  const unit = amt(price);
   const outTotal = pairs.reduce((a, x) => a + (Number(x.outQty) || 0), 0);
   const inTotal = pairs.reduce((a, x) => a + (Number(x.inQty) || 0), 0);
   const diff = Math.round((inTotal - outTotal) * unit);
-  const supName = t.supplier(sup)?.name ?? "對方";
-  async function save() {
+
+  async function saveRows() {
+    const ok = rows.filter((r) => Number(r.qty) > 0);
+    if (!date || !sup) return setErr("請選擇日期和對象。");
+    if (ok.length === 0) return setErr("請填包數（大於 0）。");
+    if (rows.some((r) => r.qty !== "" && !(Number(r.qty) > 0))) return setErr("包數請填大於 0 的數字。");
+    if (ok.some((r) => parseMoney(r.price) === null || amt(r.price) < 0)) return setErr("單價看不懂，請檢查。");
+    if (parseMoney(freight || "0") === null || parseMoney(fee || "0") === null) return setErr("運費或手續費看不懂，請檢查。");
+    setErr(null);
+    const sign = owesUs ? -1 : 1; // 倉庫少、對方欠我們 → 負數；倉庫多、我們欠對方 → 正數
+    const what = mode === "out" ? `轉給${supName}` : dir === "give" ? `借給${supName}` : `跟${supName}借`;
+    const ok2 = await run(async () => {
+      const lines = ok.map((r) => ({ item_id: r.item, quantity: sign * Number(r.qty), unit_price: amt(r.price), note: what }));
+      if (amt(freight) > 0) lines.push({ item_id: await feeItemId(t, "freight"), quantity: sign, unit_price: amt(freight), note: `${what}（運費）` });
+      if (mode === "out" && amt(fee) > 0) lines.push({ item_id: await feeItemId(t, "fee"), quantity: sign, unit_price: amt(fee), note: `${what}（手續費）` });
+      const desc = ok.map((r) => `${short(r.item)} ${r.qty} 包`).join("、") + (amt(freight) > 0 ? `；運費 ${money(amt(freight))}` : "") + (mode === "out" && amt(fee) > 0 ? `；手續費 ${money(amt(fee))}` : "");
+      const head = mode === "out" ? `${OUT_NOTE}：給${supName} ` : `${LEND_NOTE}：${dir === "give" ? `借給${supName}` : `跟${supName}借`} `;
+      const p = { id: null, order_date: date, supplier_id: sup, paid_account_id: null, paid_fee: 0, note: [head + desc, note.trim()].filter(Boolean).join("；"), lines };
+      await db.rpc("save_purchase", { p });
+      t.reload?.();
+    }, mode === "out" ? "已記錄轉出" : "已記錄調貨");
+    if (ok2) goBack("/purchases");
+  }
+  async function saveSwap() {
     const ok = pairs.filter((x) => Number(x.outQty) > 0 || Number(x.inQty) > 0);
     if (!date || !sup) return setErr("請選擇日期和供應商。");
     if (ok.length === 0) return setErr("請填換出去和換回來的包數。");
@@ -518,46 +596,102 @@ function SwapForm() {
   const qty = (value, onChange, label) => (
     <input className="field tnum min-w-0 text-center text-lg font-bold" inputMode="decimal" aria-label={label} placeholder="包數" value={value} onChange={(e) => onChange(e.target.value)} />
   );
+  const dirBtn = (v, label, sub) => (
+    <button type="button" aria-pressed={dir === v} onClick={() => setDir(v)}
+      className={cx("min-h-14 rounded-xl border-[2.5px] px-3 py-2 text-left", dir === v ? "border-flesh bg-flesh-soft" : "border-line bg-card")}>
+      <div className="font-bold">{label}</div><div className="text-xs text-muted">{sub}</div>
+    </button>
+  );
   return (
-    <Page title="大小調換" backTo="/purchases">
+    <Page title="轉出／調貨" backTo="/purchases">
+      <Segmented className="mb-3" value={mode} options={MODES} onChange={(v) => { setMode(v); setErr(null); }} />
+      <p className="mb-3 px-1 text-sm text-muted">
+        {mode === "out" ? "我們先進貨、先付錢，再把幾包轉給對方：倉庫會少，對方欠我們（地瓜錢＋運費＋手續費）。"
+          : mode === "lend" ? "跟對方互相借地瓜：借給對方 → 倉庫少、對方欠我們；跟對方借 → 倉庫多、我們欠對方。"
+          : "換出去幾包、換回來幾包（例如大換中），用同一個單價；包數一樣就不用付錢。"}
+      </p>
       <Card className="mb-4">
         <div className="grid grid-cols-2 gap-3">
           <Field label="日期"><input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          <Field label="跟誰換">
+          <Field label={mode === "out" ? "轉給誰" : "跟誰"}>
             <select className="field" value={sup} onChange={(e) => setSup(e.target.value)}>
               {t.suppliers.filter((x) => x.is_active || x.id === sup).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </Field>
         </div>
-      </Card>
-      <Section title="怎麼換">
-        <Card>
-          {pairs.map((x, i) => (
-            <div key={i} className="mb-3 border-b border-line pb-3 last:mb-0 last:border-b-0 last:pb-0">
-              <div className="mb-1 text-sm font-bold text-skin">換出去（倉庫少）</div>
-              <div className="mb-3 grid grid-cols-[1fr_6rem] gap-2">{sel(x.outItem, (v) => setPair(i, { outItem: v }), "換出去的品項")}{qty(x.outQty, (v) => setPair(i, { outQty: v }), "換出去幾包")}</div>
-              <div className="mb-1 text-sm font-bold text-leaf">換回來（倉庫多）</div>
-              <div className="grid grid-cols-[1fr_6rem] gap-2">{sel(x.inItem, (v) => setPair(i, { inItem: v }), "換回來的品項")}{qty(x.inQty, (v) => setPair(i, { inQty: v }), "換回來幾包")}</div>
-              {pairs.length > 1 && <button className="mt-2 text-sm font-bold text-muted" onClick={() => setPairs((ps) => ps.filter((_, k) => k !== i))}>移除這組</button>}
-            </div>
-          ))}
-          <Btn kind="ghost" onClick={() => setPairs((ps) => [...ps, newPair()])}>＋再換一組</Btn>
-        </Card>
-      </Section>
-      <Card className="mb-4">
-        <Field label="每包算多少錢" hint="預設是換出去那種最近一次的進貨價；兩邊用同一個價格">
-          <MoneyInput compact value={price} onChange={setPrice} />
-        </Field>
-        <div className="rounded-xl bg-sunk p-3">
-          <div className="tnum">給{supName} <b>{num(outTotal)}</b> 包、換回 <b>{num(inTotal)}</b> 包</div>
-          <div className={diff === 0 ? "font-bold text-leaf" : "font-bold text-warn"}>
-            {diff === 0 ? "包數一樣，不用付錢" : diff > 0 ? `多拿 ${num(inTotal - outTotal)} 包 → 欠${supName} ${money(diff)}（記在供應商帳款）` : `少拿 ${num(outTotal - inTotal)} 包 → ${supName}欠你 ${money(-diff)}（記在供應商帳款）`}
+        {mode === "lend" && (
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            {dirBtn("give", `借給${supName}`, "倉庫少、對方欠我們")}
+            {dirBtn("take", `跟${supName}借`, "倉庫多、我們欠對方")}
           </div>
-        </div>
-        <Field label="備註（選填）" className="mb-0 mt-3"><input className="field" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        )}
       </Card>
+      {mode !== "swap" ? (
+        <>
+          <Section title="地瓜">
+            <Card>
+              {rows.map((r, i) => (
+                <div key={i} className="mb-3 border-b border-line pb-3 last:mb-0 last:border-b-0 last:pb-0">
+                  <div className="mb-2 grid grid-cols-[1fr_6rem] gap-2">{sel(r.item, (v) => setRow(i, { item: v, price: "" }), "地瓜種類")}{qty(r.qty, (v) => setRow(i, { qty: v }), "包數")}</div>
+                  <div className="grid grid-cols-[1fr_auto] items-center gap-3">
+                    <MoneyInput compact value={r.price} placeholder="每包單價" onChange={(v) => setRow(i, { price: v })} />
+                    <span className="tnum font-bold">{money((Number(r.qty) || 0) * amt(r.price))}</span>
+                  </div>
+                  {rows.length > 1 && <button className="mt-2 text-sm font-bold text-muted" onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))}>移除</button>}
+                </div>
+              ))}
+              <Btn kind="ghost" onClick={() => setRows((rs) => [...rs, newRow()])}>＋加一種</Btn>
+            </Card>
+          </Section>
+          <Card className="mb-4">
+            <div className={cx("grid gap-3", mode === "out" ? "grid-cols-2" : "grid-cols-1")}>
+              <Field label="運費（選填）"><MoneyInput compact value={freight} placeholder="0" onChange={setFreight} /></Field>
+              {mode === "out" && <Field label="手續費（選填）"><MoneyInput compact value={fee} placeholder="0" onChange={setFee} /></Field>}
+            </div>
+            <div className="rounded-xl bg-sunk p-3">
+              <div className="tnum text-sm text-muted">地瓜 {money(goods)}{extra > 0 ? `＋運費／手續費 ${money(extra)}` : ""}</div>
+              <div className={cx("tnum text-lg font-bold", owesUs ? "text-leaf" : "text-warn")}>
+                {owesUs ? `${supName}欠我們 ${money(total)}` : `我們欠${supName} ${money(total)}`}
+              </div>
+              <div className="text-xs text-muted">記在「供應商帳款」，之後可以在{supName}的逐筆明細按「結清」。</div>
+            </div>
+            <Field label="備註（選填）" className="mb-0 mt-3"><input className="field" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          </Card>
+        </>
+      ) : (
+        <>
+          <Section title="怎麼換">
+            <Card>
+              {pairs.map((x, i) => (
+                <div key={i} className="mb-3 border-b border-line pb-3 last:mb-0 last:border-b-0 last:pb-0">
+                  <div className="mb-1 text-sm font-bold text-skin">換出去（倉庫少）</div>
+                  <div className="mb-3 grid grid-cols-[1fr_6rem] gap-2">{sel(x.outItem, (v) => setPair(i, { outItem: v }), "換出去的品項")}{qty(x.outQty, (v) => setPair(i, { outQty: v }), "換出去幾包")}</div>
+                  <div className="mb-1 text-sm font-bold text-leaf">換回來（倉庫多）</div>
+                  <div className="grid grid-cols-[1fr_6rem] gap-2">{sel(x.inItem, (v) => setPair(i, { inItem: v }), "換回來的品項")}{qty(x.inQty, (v) => setPair(i, { inQty: v }), "換回來幾包")}</div>
+                  {pairs.length > 1 && <button className="mt-2 text-sm font-bold text-muted" onClick={() => setPairs((ps) => ps.filter((_, k) => k !== i))}>移除這組</button>}
+                </div>
+              ))}
+              <Btn kind="ghost" onClick={() => setPairs((ps) => [...ps, newPair()])}>＋再換一組</Btn>
+            </Card>
+          </Section>
+          <Card className="mb-4">
+            <Field label="每包算多少錢" hint="預設是換出去那種最近一次的進貨價；兩邊用同一個價格">
+              <MoneyInput compact value={price} onChange={setPrice} />
+            </Field>
+            <div className="rounded-xl bg-sunk p-3">
+              <div className="tnum">給{supName} <b>{num(outTotal)}</b> 包、換回 <b>{num(inTotal)}</b> 包</div>
+              <div className={diff === 0 ? "font-bold text-leaf" : "font-bold text-warn"}>
+                {diff === 0 ? "包數一樣，不用付錢" : diff > 0 ? `多拿 ${num(inTotal - outTotal)} 包 → 欠${supName} ${money(diff)}（記在供應商帳款）` : `少拿 ${num(outTotal - inTotal)} 包 → ${supName}欠你 ${money(-diff)}（記在供應商帳款）`}
+              </div>
+            </div>
+            <Field label="備註（選填）" className="mb-0 mt-3"><input className="field" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          </Card>
+        </>
+      )}
       {err && <p role="alert" className="mb-3 font-bold text-warn">{err}</p>}
-      <Btn kind="primary" big className="w-full" onClick={save} disabled={saving}>{saving ? "儲存中…" : "儲存調換"}</Btn>
+      <Btn kind="primary" big className="w-full" onClick={mode === "swap" ? saveSwap : saveRows} disabled={saving}>
+        {saving ? "儲存中…" : mode === "out" ? "儲存轉出" : mode === "lend" ? "儲存調貨" : "儲存調換"}
+      </Btn>
     </Page>
   );
 }

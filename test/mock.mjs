@@ -26,7 +26,9 @@ export async function install(ctx, log = []) {
     if (path.startsWith('/auth/v1/')) return json({ access_token: 'x', refresh_token: 'y', expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, token_type: 'bearer', user: { id: 'u', email: 'a@b.c' } });
     if (path.startsWith('/rest/v1/rpc/')) { const name = path.split('/').pop(); log.push('rpc ' + name + ' ' + (req.postData() || '')); const f = F.rpc[name]; return json(f ? f(JSON.parse(req.postData() || '{}')) : null); }
     const table = path.replace('/rest/v1/', '');
-    if (req.method() !== 'GET') { log.push(req.method() + ' ' + table + ' ' + u.search + ' ' + (req.postData() || '')); return json([]); }
+    if (req.method() !== 'GET') { log.push(req.method() + ' ' + table + ' ' + u.search + ' ' + (req.postData() || ''));
+      if (req.method() === 'POST') { const body = JSON.parse(req.postData() || '{}'); const rows = (Array.isArray(body) ? body : [body]).map((r) => ({ id: 'new-' + Math.random().toString(16).slice(2), ...r })); (db[table] ??= []).push(...rows); return json(rows); }
+      return json([]); }
     let rows = db[table]; if (!rows) { log.push('MISSING ' + table); rows = []; }
     for (const [k, v] of u.searchParams) if (!['select', 'order', 'limit', 'offset'].includes(k)) rows = rows.filter((r) => match(r, k, v));
     const order = u.searchParams.get('order');

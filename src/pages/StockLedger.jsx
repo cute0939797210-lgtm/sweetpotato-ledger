@@ -114,15 +114,16 @@ export function StockLedger({ start }) {
       let ye = oe ? _.get(oe.purchase_order_id) : undefined;
       let fe = t.supplier(ye?.supplier_id)?.name ?? "";
       // 大小調換的單：換出、換進合成一行
-      const swap = (ye?.note ?? "").startsWith("大小調換");
+      const kindOf = /^(大小調換|轉出|調貨)/.exec(ye?.note ?? "")?.[1];
+      const swap = !!kindOf;
       let tt = M(
         swap ? `swap:${ye.id}` : `${E.kind}:${ye?.id ?? E.ref_id}`,
         swap
           ? {
               date: E.flow_date,
               order: 0,
-              text: `\u{1F501} 大小調換・${fe}`,
-              sub: ye.note.replace(/^大小調換：?/, "") || undefined,
+              text: `${kindOf === "轉出" ? "↗ 轉出" : kindOf === "調貨" ? "⇄ 調貨" : "\u{1F501} 大小調換"}・${fe}`,
+              sub: ye.note.replace(/^(大小調換|轉出|調貨)：?/, "") || undefined,
               href: `/purchases/order/${ye.id}`,
             }
           : E.kind === "purchase"
