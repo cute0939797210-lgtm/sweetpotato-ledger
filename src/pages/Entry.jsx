@@ -285,10 +285,10 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
       }
     }
     if (r.type === "payment") {
-      if (!r.accountId && r.paymentKind !== "supplier") {
+      if (!r.accountId && r.paymentKind !== "supplier" && r.paymentKind !== "supplier_refund") {
         f.accountId = "請選擇從哪個帳戶付";
       }
-      if (r.paymentKind === "supplier" && !r.supplierId) {
+      if ((r.paymentKind === "supplier" || r.paymentKind === "supplier_refund") && !r.supplierId) {
         f.supplierId = "請選擇供應商";
       }
       if (r.paymentKind === "rent_prepay" && !r.marketId) {
@@ -367,7 +367,7 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
         ((r_type === "expense" || (r_type === "payment" && r.paymentKind === "advance_repay")) && r.payerId) || null,
       is_advance: r_type === "expense" && r.isAdvance,
       payment_kind: r_type === "payment" ? r.paymentKind : null,
-      supplier_id: r_type === "payment" && r.paymentKind === "supplier" ? r.supplierId : null,
+      supplier_id: r_type === "payment" && (r.paymentKind === "supplier" || r.paymentKind === "supplier_refund") ? r.supplierId : null,
       market_id:
         (((r_type === "payment" && r.paymentKind === "rent_prepay") || r_type === "income" || r_type === "expense") &&
           r.marketId) ||
@@ -520,7 +520,7 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
             </select>
           </Field>
         )}
-        {r.type === "payment" && r.paymentKind === "supplier" && (
+        {r.type === "payment" && (r.paymentKind === "supplier" || r.paymentKind === "supplier_refund") && (
           <Field label="供應商" error={h.supplierId}>
             <select
               className="field"
@@ -659,7 +659,7 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
         )}
         {!(r.type === "expense" && r.isAdvance) && (
           <Field
-            label={r.type === "income" ? "收到哪個帳戶" : r.type === "transfer" ? "從哪個帳戶轉出" : "從哪個帳戶付"}
+            label={r.type === "income" ? "收到哪個帳戶" : r.type === "transfer" ? "從哪個帳戶轉出" : r.paymentKind === "supplier_refund" ? "收進哪個帳戶" : "從哪個帳戶付"}
             error={h.accountId}
           >
             <AccountSelect
@@ -970,7 +970,7 @@ export function Transactions({ route }) {
               let h = r.filter((u) => u.txn_date === y && (!u.fee_parent_id || n !== "all"));
               let v = h.filter((u) => u.type === "income").reduce((acc, item) => acc + Number(item.amount), 0);
               let _ = h
-                .filter((u) => u.type === "expense" || u.type === "payment")
+                .filter((u) => u.type === "expense" || (u.type === "payment" && u.payment_kind !== "supplier_refund"))
                 .reduce((acc, item) => acc + Number(item.amount), 0);
               return (
                 <div key={y} className="mb-3">

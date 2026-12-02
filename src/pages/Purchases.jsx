@@ -166,8 +166,8 @@ function P1Component({ month }) {
                         <span className="tnum text-muted">{shortDate(s.order_date)}</span>{" "}
                         {t.supplier(s.supplier_id)?.name}
                         {o && o.status !== "paid" && (
-                          <Badge tone={o.status === "unpaid" ? "warn" : "flesh"}>
-                            {o.status === "unpaid" ? "未付" : "部分付"}
+                          <Badge tone={o.status === "unpaid" || o.status === "receivable" ? "warn" : "flesh"}>
+                            {o.status === "unpaid" ? "未付" : o.status === "receivable" ? "對方未付" : "部分付"}
                           </Badge>
                         )}
                       </span>
@@ -729,7 +729,7 @@ function SupplierBalances() {
                     n > 0.5 ? (
                       <span className="font-bold text-warn">欠 {money(n)}</span>
                     ) : n < -0.5 ? (
-                      <span className="text-leaf">預付 {money(-n)}</span>
+                      <span className="font-bold text-warn">對方欠我們 {money(-n)}</span>
                     ) : (
                       <Badge tone="leaf">已結清</Badge>
                     )
@@ -1081,11 +1081,68 @@ function A2Component() {
   );
 }
 
+function SettleSheet({ target, supplier, onClose, onDone }) {
+  let t = useStore();
+  let { saving, run } = useSaver();
+  let refund = target ? target.remaining < 0 : false;
+  let [f, setF] = React.useState({});
+  React.useEffect(() => {
+    if (target) {
+      let first = t.accounts.find((x) => x.is_active && x.is_business && x.kind === "cash") ?? t.accounts.find((x) => x.is_active);
+      setF({ date: today_(), amount: String(Math.abs(target.remaining)), accountId: first?.id ?? "" });
+    }
+  }, [target]);
+  if (!target) return null;
+  let amt = parseMoney(f.amount ?? "").amount;
+  let save = async () => {
+    if (!(amt > 0)) return;
+    if (
+      await run(
+        () =>
+          db.insert("transactions", {
+            txn_date: f.date,
+            type: "payment",
+            amount: amt,
+            account_id: f.accountId || null,
+            payment_kind: refund ? "supplier_refund" : "supplier",
+            supplier_id: supplier.id,
+            purchase_order_id: target.id,
+            source: "manual",
+            description: `${refund ? "收回貨款" : "結清貨款"}：${supplier.name} ${shortDate(target.date)}`,
+          }),
+        refund ? "已記收款" : "已結清"
+      )
+    ) {
+      onDone();
+    }
+  };
+  return (
+    <Sheet open onClose={onClose} title={refund ? `${supplier.name} 還我們錢` : `付清這筆給 ${supplier.name}`}>
+      <p className="mb-3 text-sm text-muted">
+        {shortDate(target.date)} {target.title}・這筆{refund ? "對方還欠" : "還沒付"} <b>{money(Math.abs(target.remaining))}</b>
+      </p>
+      <Field label="日期">
+        <input type="date" className="field" value={f.date ?? ""} onChange={(e) => setF({ ...f, date: e.target.value })} />
+      </Field>
+      <Field label="金額" hint="只收／付一部分也可以，改小一點就好">
+        <MoneyInput value={f.amount ?? ""} onChange={(v) => setF({ ...f, amount: v })} />
+      </Field>
+      <Field label={refund ? "錢收進哪個帳戶" : "從哪個帳戶付"}>
+        <AccountSelect value={f.accountId ?? ""} onChange={(v) => setF({ ...f, accountId: v })} allowEmpty={refund ? "（沒有收到錢，例如互相抵掉）" : "（沒有動到帳戶，例如扣抵）"} />
+      </Field>
+      <Btn kind="primary" className="mt-2 w-full" disabled={saving || !(amt > 0)} onClick={save}>
+        {refund ? `記下收到 ${money(amt)}` : `記下付了 ${money(amt)}`}
+      </Btn>
+    </Sheet>
+  );
+}
+
 function SupplierDetail({ id }) {
   let t = useStore();
   let a = t.supplier(id);
+  let [settle, setSettle] = React.useState(null);
   let n = useQuery(async () => {
-    let [l, pays] = await Promise.all([
+    let [l, pays, st] = await Promise.all([
       db.select("purchase_orders", {
         where: [isNull("deleted_at"), eq("supplier_id", id)],
         order: "order_date,created_at",
@@ -1093,6 +1150,9 @@ function SupplierDetail({ id }) {
       db.select("transactions", {
         where: [isNull("deleted_at"), eq("supplier_id", id), eq("type", "payment")],
         order: "txn_date,created_at",
+      }),
+      db.select("v_purchase_order_status", {
+        where: [eq("supplier_id", id)],
       }),
     ]);
     let i = l.length
@@ -1110,6 +1170,7 @@ function SupplierDetail({ id }) {
       orders: l,
       pays,
       lines: i,
+      st,
     };
   }, [id]);
   return (
@@ -1122,12 +1183,17 @@ function SupplierDetail({ id }) {
                 .filter((y) => y.purchase_order_id === m.id)
                 .sort((y, h) => (t.item(y.item_id)?.sort_order ?? 0) - (t.item(h.item_id)?.sort_order ?? 0));
               let r = d.reduce((acc, item) => acc + Number(item.amount), 0);
+              let st = l.st.find((y) => y.purchase_order_id === m.id);
+              let remaining = st ? Math.round((Number(st.total) - Number(st.paid)) * 100) / 100 : r;
               return {
-                date: m.order_date,
+                id: m.id,
+                remaining,
+                status: st?.status ?? (Math.abs(r) < 0.5 ? "paid" : r < 0 ? "receivable" : "unpaid"),
                 created: m.created_at,
                 kind: "order",
                 amount: r,
-                title: r < 0 ? "調出／抵貨款" : "進貨",
+                date: m.order_date,
+                title: r < 0 ? (m.note?.startsWith("調貨") ? "調貨給阿基" : "轉出・對方要付") : "進貨",
                 note: m.note,
                 href: `/purchases/order/${m.id}`,
                 lines: d.map((y) => {
@@ -1143,8 +1209,8 @@ function SupplierDetail({ id }) {
               date: m.txn_date,
               created: m.created_at,
               kind: "pay",
-              amount: -Number(m.amount),
-              title: `\u4ED8\u6B3E${m.account_id ? `\uFF08${t.acct(m.account_id)?.name ?? ""}\uFF09` : "（抵扣）"}`,
+              amount: m.payment_kind === "supplier_refund" ? Number(m.amount) : -Number(m.amount),
+              title: m.payment_kind === "supplier_refund" ? `收回貨款${m.account_id ? `（${t.acct(m.account_id)?.name ?? ""}）` : "（抵扣）"}` : `\u4ED8\u6B3E${m.account_id ? `\uFF08${t.acct(m.account_id)?.name ?? ""}\uFF09` : "（抵扣）"}`,
               lines: [],
               note: m.description || m.note,
               href: `/entry/${m.id}`,
@@ -1173,8 +1239,8 @@ function SupplierDetail({ id }) {
                     <b>{money(b)}</b>
                   </div>
                   <div>
-                    <div className="text-sm text-muted">還欠</div>
-                    <b className={bal > 0.5 ? "text-warn" : "text-leaf"}>{money(bal)}</b>
+                    <div className="text-sm text-muted">{bal < -0.5 ? "對方欠我們" : "還欠"}</div>
+                    <b className={Math.abs(bal) > 0.5 ? "text-warn" : "text-leaf"}>{money(Math.abs(bal))}</b>
                   </div>
                 </div>
                 {bal > 0.5 && (
@@ -1188,17 +1254,23 @@ function SupplierDetail({ id }) {
               ) : (
                 <div className="overflow-hidden rounded-2xl bg-card">
                   {[...o].reverse().map((m, d) => (
-                    <button
+                    <div
                       key={d}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => m.href && navigate(m.href)}
-                      className={`tnum block w-full border-b border-line px-4 py-3 text-left last:border-b-0 active:bg-sunk ${
+                      className={`tnum block w-full cursor-pointer border-b border-line px-4 py-3 text-left last:border-b-0 active:bg-sunk ${
                         m.kind === "pay" ? "bg-leaf-soft/40" : ""
                       }`}
                     >
                       <div className="flex items-baseline justify-between gap-2">
                         <span>
                           <span className="text-sm text-muted">{shortDate(m.date)}</span> <b>{m.title}</b>
+                          {m.kind === "order" && m.status === "paid" && (
+                            <span className="ml-1.5 align-middle">
+                              <Badge tone="leaf">✓ 已結清</Badge>
+                            </span>
+                          )}
                         </span>
                         <span className={`font-bold ${m.amount < 0 ? "text-leaf" : ""}`}>
                           {m.amount < 0 ? "−" : "+"}
@@ -1211,16 +1283,35 @@ function SupplierDetail({ id }) {
                         </div>
                       ))}
                       {m.note && <div className="text-sm text-muted">{m.note}</div>}
-                      <div className={`mt-0.5 text-right text-sm ${m.bal > 0.5 ? "text-warn" : "text-muted"}`}>
-                        累計欠 {money(m.bal)}
-                      </div>
-                    </button>
+                      {m.kind === "order" && m.status !== "paid" && Math.abs(m.remaining) >= 0.5 ? (
+                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-warn">
+                            {m.remaining < 0 ? `${a?.name ?? "對方"}還欠我們 ${money(-m.remaining)}` : `這筆還沒付 ${money(m.remaining)}`}
+                          </span>
+                          <Btn
+                            kind="primary"
+                            className="shrink-0 !min-h-9 !px-4 !py-1 text-sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSettle(m);
+                            }}
+                          >
+                            {m.remaining < 0 ? "收款結清" : "付款結清"}
+                          </Btn>
+                        </div>
+                      ) : (
+                        <div className={`mt-0.5 text-right text-sm ${m.bal > 0.5 ? "text-warn" : "text-muted"}`}>
+                          累計{m.bal < -0.5 ? `對方欠 ${money(-m.bal)}` : `欠 ${money(m.bal)}`}
+                        </div>
+                      )}
+                    </div>
                   ))}
                 </div>
               )}
               <p className="mt-2 px-1 text-sm text-muted">
-                最新的在最上面。+ 是進貨（欠款增加），− 是付款或調出抵貨款（欠款減少）。點任何一筆可以打開修改。
+                最新的在最上面。+ 是進貨（欠款增加），− 是付款或轉出給對方（欠款減少）。每筆沒結清的可以按「結清」單獨付／收。點任何一筆可以打開修改。
               </p>
+              <SettleSheet target={settle} supplier={a ?? { id, name: "" }} onClose={() => setSettle(null)} onDone={() => { setSettle(null); n.reload(); }} />
             </>
           );
         }}

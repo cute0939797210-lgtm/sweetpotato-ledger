@@ -18,6 +18,7 @@ export const DAY_STATUS_LABELS = {
 
 export const PAYMENT_KIND_LABELS = {
   supplier: "付供應商",
+  supplier_refund: "供應商還我們錢",
   rent_prepay: "預付租金",
   advance_repay: "還代墊",
   settlement: "其他付款／結清",

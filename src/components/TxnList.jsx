@@ -18,6 +18,9 @@ function txnLabel(e, t) {
     if (e.payment_kind === "supplier") {
       return `\u5730\u74DC\u9032\u8CA8\u4ED8\u6B3E\uFF1A${t.supplier(e.supplier_id)?.name ?? ""}`;
     }
+    if (e.payment_kind === "supplier_refund") {
+      return `收回貨款：${t.supplier(e.supplier_id)?.name ?? ""}`;
+    }
     if (e.payment_kind === "rent_prepay") {
       return `\u9810\u4ED8\u79DF\u91D1\uFF1A${t.market(e.market_id)?.name ?? ""}${a ? `\u30FB${a}` : ""}`;
     }
@@ -74,7 +77,7 @@ export function TxnList({ txns, showDate = true }) {
   return (
     <List>
       {txns.map((n) => {
-        let l = n.type === "income" ? 1 : n.type === "transfer" ? 0 : -1;
+        let l = n.type === "income" || n.payment_kind === "supplier_refund" ? 1 : n.type === "transfer" ? 0 : -1;
         let i =
           a.cat(n.category_id)?.tier === 3
             ? `#/entry/${n.id}?book=personal`
