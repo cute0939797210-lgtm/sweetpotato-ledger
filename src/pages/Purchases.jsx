@@ -252,6 +252,7 @@ function PurchaseForm({ existing }) {
           itemId: U.item_id,
           quantity: String(Number(U.quantity)),
           unitPrice: String(Number(U.unit_price)),
+          extraCost: U.extra_cost != null ? Number(U.extra_cost) : null,
           note: U.note ?? "",
         }))
       : s.filter((U) => U.track_inventory).map((U) => i(U.id))
@@ -302,6 +303,7 @@ function PurchaseForm({ existing }) {
         item_id: V.itemId,
         quantity: Number(V.quantity),
         unit_price: parseMoney(V.unitPrice).amount,
+        extra_cost: V.extraCost ?? null,
         note: V.note || null,
       })),
     };
@@ -419,6 +421,16 @@ function PurchaseForm({ existing }) {
                   <Money value={j(U)} />
                 </span>
               </div>
+              {U.extraCost > 0 && (
+                <div className="mt-1 flex items-center justify-between text-sm text-muted">
+                  <span>
+                    另付運費每包 {money(U.extraCost)}，成本算 {money((parseMoney(U.unitPrice)?.amount ?? 0) + U.extraCost)}／包
+                  </span>
+                  <button type="button" className="font-bold underline" onClick={() => T(W, { extraCost: null })}>
+                    拿掉
+                  </button>
+                </div>
+              )}
               <input
                 className="field mt-2 min-h-10 text-sm"
                 placeholder="備註（例如：補 1 包、自己洗）"
