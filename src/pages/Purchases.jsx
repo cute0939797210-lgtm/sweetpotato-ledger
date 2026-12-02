@@ -485,7 +485,7 @@ function PurchaseForm({ existing }) {
 //   * 轉出：我們先跟三峽進貨、先付錢，再把幾包轉給對方 → 倉庫少、對方欠我們（含運費、手續費）
 //   * 調貨：借給對方（倉庫少、對方欠我們）或跟對方借（倉庫多、我們欠對方），可加運費
 //   * 大小調換：換出去幾包、換回來幾包，同一個單價；包數一樣就不用付錢
-//   運費、手續費用「不算庫存、不算損益」的品項記，只影響供應商帳款
+//   運費用「不算庫存、算地瓜成本」的品項記；手續費用「不算庫存、不算損益」的品項記
 export const SWAP_NOTE = "大小調換";
 export const OUT_NOTE = "轉出";
 export const LEND_NOTE = "調貨";
@@ -494,7 +494,9 @@ async function feeItemId(store, key) {
   const name = FEE_ITEMS[key];
   const found = store.items.find((x) => x.name === name && !x.track_inventory);
   if (found) return found.id;
-  const rows = await db.insert("items", { name, short_name: name, unit: "筆", default_price: 0, track_inventory: false, is_active: false, sort_order: 90 });
+  // 運費算進地瓜成本（報表「地瓜成本」）；手續費只影響供應商帳款
+  const catId = key === "freight" ? store.categories.find((c) => c.code === "SWEET_POTATO_COST")?.id ?? null : null;
+  const rows = await db.insert("items", { name, short_name: name, unit: "筆", default_price: 0, track_inventory: false, is_active: false, sort_order: 90, expense_category_id: catId });
   if (Array.isArray(rows) && rows[0]?.id) return rows[0].id;
   const again = await db.select("items", { where: [eq("name", name), isNull("deleted_at")], limit: 1 });
   return again[0]?.id;
@@ -517,6 +519,7 @@ function SwapForm({ route }) {
   const [rows, setRows] = React.useState([newRow()]);
   const [dir, setDir] = React.useState("give"); // 調貨：give 借給對方、take 跟對方借
   const [freight, setFreight] = React.useState("");
+  const [freightBy, setFreightBy] = React.useState("them"); // them：對方代墊（我們要還）；us：我們付的（對方要還）
   const [fee, setFee] = React.useState("");
   // 大小調換
   const newPair = () => ({ outItem: items[0]?.id ?? "", outQty: "", inItem: items[1]?.id ?? items[0]?.id ?? "", inQty: "" });
@@ -541,9 +544,11 @@ function SwapForm({ route }) {
   const amt = (v) => parseMoney(v)?.amount ?? 0;
   // 轉出／調貨的金額
   const goods = rows.reduce((a, r) => a + (Number(r.qty) || 0) * amt(r.price), 0);
-  const extra = amt(freight) + (mode === "out" ? amt(fee) : 0);
-  const total = Math.round((goods + extra) * 100) / 100;
   const owesUs = mode === "out" || dir === "give";
+  const goodsSign = owesUs ? -1 : 1; // 倉庫少、對方欠我們 → 負數；倉庫多、我們欠對方 → 正數
+  const freightSign = freightBy === "them" ? 1 : -1;
+  const net = Math.round((goodsSign * goods + freightSign * amt(freight) - (mode === "out" ? amt(fee) : 0)) * 100) / 100;
+  const total = Math.abs(net);
   // 大小調換的金額
   const unit = amt(price);
   const outTotal = pairs.reduce((a, x) => a + (Number(x.outQty) || 0), 0);
@@ -558,13 +563,13 @@ function SwapForm({ route }) {
     if (ok.some((r) => parseMoney(r.price) === null || amt(r.price) < 0)) return setErr("單價看不懂，請檢查。");
     if (parseMoney(freight || "0") === null || parseMoney(fee || "0") === null) return setErr("運費或手續費看不懂，請檢查。");
     setErr(null);
-    const sign = owesUs ? -1 : 1; // 倉庫少、對方欠我們 → 負數；倉庫多、我們欠對方 → 正數
+    const sign = goodsSign;
     const what = mode === "out" ? `轉給${supName}` : dir === "give" ? `借給${supName}` : `跟${supName}借`;
     const ok2 = await run(async () => {
       const lines = ok.map((r) => ({ item_id: r.item, quantity: sign * Number(r.qty), unit_price: amt(r.price), note: what }));
-      if (amt(freight) > 0) lines.push({ item_id: await feeItemId(t, "freight"), quantity: sign, unit_price: amt(freight), note: `${what}（運費）` });
-      if (mode === "out" && amt(fee) > 0) lines.push({ item_id: await feeItemId(t, "fee"), quantity: sign, unit_price: amt(fee), note: `${what}（手續費）` });
-      const desc = ok.map((r) => `${short(r.item)} ${r.qty} 包`).join("、") + (amt(freight) > 0 ? `；運費 ${money(amt(freight))}` : "") + (mode === "out" && amt(fee) > 0 ? `；手續費 ${money(amt(fee))}` : "");
+      if (amt(freight) > 0) lines.push({ item_id: await feeItemId(t, "freight"), quantity: freightSign, unit_price: amt(freight), note: freightBy === "them" ? `${supName}代墊運費` : `我們付的運費，${supName}要還` });
+      if (mode === "out" && amt(fee) > 0) lines.push({ item_id: await feeItemId(t, "fee"), quantity: -1, unit_price: amt(fee), note: `${what}（手續費）` });
+      const desc = ok.map((r) => `${short(r.item)} ${r.qty} 包`).join("、") + (amt(freight) > 0 ? (freightBy === "them" ? `；${supName}代墊運費 ${money(amt(freight))}` : `；運費 ${money(amt(freight))} 由${supName}出`) : "") + (mode === "out" && amt(fee) > 0 ? `；手續費 ${money(amt(fee))}` : "");
       const head = mode === "out" ? `${OUT_NOTE}：給${supName} ` : `${LEND_NOTE}：${dir === "give" ? `借給${supName}` : `跟${supName}借`} `;
       const p = { id: null, order_date: date, supplier_id: sup, paid_account_id: null, paid_fee: 0, note: [head + desc, note.trim()].filter(Boolean).join("；"), lines };
       await db.rpc("save_purchase", { p });
@@ -648,10 +653,26 @@ function SwapForm({ route }) {
               <Field label="運費（選填）"><MoneyInput compact value={freight} placeholder="0" onChange={setFreight} /></Field>
               {mode === "out" && <Field label="手續費（選填）"><MoneyInput compact value={fee} placeholder="0" onChange={setFee} /></Field>}
             </div>
+            {amt(freight) > 0 && (
+              <Field label="運費是誰付的" hint={freightBy === "them" ? `${supName}先幫我們付，算我們的地瓜成本，會從${supName}要付的錢扣掉` : `我們先付，${supName}要還我們`}>
+                <Segmented
+                  value={freightBy}
+                  onChange={setFreightBy}
+                  options={[
+                    { value: "them", label: `${supName}代墊` },
+                    { value: "us", label: "我們付的" },
+                  ]}
+                />
+              </Field>
+            )}
             <div className="rounded-xl bg-sunk p-3">
-              <div className="tnum text-sm text-muted">地瓜 {money(goods)}{extra > 0 ? `＋運費／手續費 ${money(extra)}` : ""}</div>
-              <div className={cx("tnum text-lg font-bold", owesUs ? "text-leaf" : "text-warn")}>
-                {owesUs ? `${supName}欠我們 ${money(total)}` : `我們欠${supName} ${money(total)}`}
+              <div className="tnum text-sm text-muted">
+                地瓜 {money(goods)}
+                {amt(freight) > 0 ? `${freightSign * goodsSign < 0 ? "－" : "＋"}運費 ${money(amt(freight))}` : ""}
+                {mode === "out" && amt(fee) > 0 ? `＋手續費 ${money(amt(fee))}` : ""}
+              </div>
+              <div className={cx("tnum text-lg font-bold", net < 0 ? "text-leaf" : "text-warn")}>
+                {net < 0 ? `${supName}欠我們 ${money(total)}` : `我們欠${supName} ${money(total)}`}
               </div>
               <div className="text-xs text-muted">記在「供應商帳款」，之後可以在{supName}的逐筆明細按「結清」。</div>
             </div>

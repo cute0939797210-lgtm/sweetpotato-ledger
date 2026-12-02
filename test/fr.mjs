@@ -1,0 +1,14 @@
+import { chromium } from '/home/claude/.npm-global/lib/node_modules/playwright/index.mjs';
+import { install } from './mock.mjs';
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const log = []; await install(ctx, log);
+const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+await p.goto('http://127.0.0.1:8091/'); await p.fill('input[type=email]', 'a@b.c'); await p.fill('input[type=password]', 'pw'); await p.click('button[type=submit]'); await p.waitForTimeout(2000);
+await p.goto('http://127.0.0.1:8091/#/purchases/swap?mode=out'); await p.waitForTimeout(1500);
+await p.fill('[aria-label*="包數"], input[placeholder="包數"]', '25'); 
+const money = p.locator('input[inputmode="decimal"]'); 
+await p.getByLabel('運費（選填）').fill('1500').catch(async()=>{ const f=p.locator('text=運費（選填）').locator('..').locator('input'); await f.fill('1500'); });
+await p.waitForTimeout(500);
+await p.screenshot({ path: '/home/claude/sp/test/fr.png', fullPage: true });
+await p.click('button:has-text("儲存")'); await p.waitForTimeout(1500);
+console.log(errs, log.filter((l) => l.includes('save_purchase') || l.includes('POST items')));
+await b.close();
