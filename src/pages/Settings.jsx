@@ -1,3 +1,4 @@
+import { holidayName } from "../lib/holidays.js";
 import * as React from "react";
 import {
   Badge,
@@ -1410,7 +1411,7 @@ export function PlanCalendar({ compact } = {}) {
                 key={z}
                 type="button"
                 onClick={() => G(z)}
-                aria-label={`${z} ${ge ? (Oe ? Oe.name : Tt ? "出國" : "休息") : "未安排"}`}
+                aria-label={`${z}${holidayName(z) ? ` ${holidayName(z)}` : ""} ${ge ? (Oe ? Oe.name : Tt ? "出國" : "休息") : "未安排"}`}
                 className={cx(
                   "flex min-h-16 flex-col items-center rounded-lg px-0.5 pt-1 text-left active:brightness-95",
                   ge
@@ -1427,9 +1428,17 @@ export function PlanCalendar({ compact } = {}) {
                   z === s && "ring-2 ring-flesh"
                 )}
               >
-                <span className={cx("tnum text-sm", z === s ? "font-bold text-flesh-ink" : "text-muted")}>
+                <span
+                  className={cx(
+                    "tnum text-sm",
+                    z === s ? "font-bold text-flesh-ink" : holidayName(z) ? "font-bold text-warn" : "text-muted"
+                  )}
+                >
                   {Number(z.slice(8))}
                 </span>
+                {holidayName(z) && (
+                  <span className="text-center text-[0.6rem] font-bold leading-tight text-warn">{holidayName(z)}</span>
+                )}
                 {ge && (
                   <span
                     className={cx(
@@ -1461,7 +1470,7 @@ export function PlanCalendar({ compact } = {}) {
           <p className="mt-2 text-sm text-muted">
             點日期安排市場；記帳時會自動帶出這天的市場和租金。
             <span className="font-bold text-leaf">綠色＝租金已預付</span>，橘色＝還沒付，白底灰字＝已經過去（已結清），
-            <span className="font-bold text-plan">藍色＝出國</span>。
+            <span className="font-bold text-plan">藍色＝出國</span>，<span className="font-bold text-warn">紅字＝國定假日</span>。
           </p>
         )}
       </Card>
