@@ -38,7 +38,9 @@ const ou = "grid-cols-[1.4rem_0.85fr_0.85fr_1.3fr_1.3fr_0.9fr]";
 
 const PAY_METHODS = ["現金", "悠遊卡", "信用卡"];
 
-const PAY_CODES = ["PARKING", "FUEL"];
+const PAY_CODES = ["PARKING", "FUEL", "ETAG"];
+// ETag 自動儲值通常是刷信用卡，預設信用卡
+const defaultPay = (code) => (code === "ETAG" ? "信用卡" : "現金");
 
 const OTHER_CODES = ["MISC"];
 
@@ -530,7 +532,7 @@ function DailyForm({ dayStr, bd, counts, txns, suggestions, prices, stock, loose
             p: Z,
           });
           for (let ut of Fe) {
-            let description = Tt[ut.id] ?? "現金";
+            let description = Tt[ut.id] ?? defaultPay(ut.code);
             if (description !== "現金" && ca && xa(E.lines[ut.id] ?? "") > 0) {
               await db.update(
                 "transactions",
@@ -1044,7 +1046,7 @@ ${N.name} ${Z} \u6708\u7684\u79DF\u91D1\u9084\u6C92\u9810\u4ED8\uFF1A${money(O.a
                         aria-label={`${N.name}\u600E\u9EBC\u4ED8`}
                       >
                         {PAY_METHODS.map((pe) => {
-                          let Fe = (Tt[N.id] ?? "現金") === pe;
+                          let Fe = (Tt[N.id] ?? defaultPay(N.code)) === pe;
                           return (
                             <button
                               key={pe}
@@ -1079,10 +1081,10 @@ ${N.name} ${Z} \u6708\u7684\u79DF\u91D1\u9084\u6C92\u9810\u4ED8\uFF1A${money(O.a
                         })}
                       </div>
                       <p className="mt-1 text-sm text-muted">
-                        {(Tt[N.id] ?? "現金") === "現金"
+                        {(Tt[N.id] ?? defaultPay(N.code)) === "現金"
                           ? "從金庫付現金"
                           : `${
-                              Tt[N.id]
+                              Tt[N.id] ?? defaultPay(N.code)
                             }\u4ED8\u7684\uFF1A\u4E0D\u6263\u91D1\u5EAB\uFF0C\u8A18\u6210 Minnie \u5148\u588A\uFF08\u751F\u610F\u6B20 Minnie\uFF09`}
                       </p>
                     </div>
