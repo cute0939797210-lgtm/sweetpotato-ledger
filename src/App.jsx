@@ -41,7 +41,6 @@ const NAV_ITEMS = [
   {
     href: "#/accounts",
     key: "accounts",
-    desktopOnly: true,
     label: "帳戶",
     icon: "M3 9.5 12 4l9 5.5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18",
   },
@@ -75,7 +74,6 @@ const NAV_ITEMS = [
 ];
 
 const MORE_LINKS = [
-  { href: "#/accounts", icon: "🏦", label: "帳戶", hint: "金庫、郵局餘額、代墊" },
   { href: "#/personal", icon: "👤", label: "個人", hint: "家庭收入、生活開銷、薪水" },
   { href: "#/purchases/suppliers", icon: "🤝", label: "供應商帳款", hint: "跟阿基、三峽對帳結清" },
   { href: "#/purchases/stock", icon: "📦", label: "庫存・盤點", hint: "倉庫剩幾包、盤點" },
@@ -119,8 +117,8 @@ function BottomNav({ active }) {
       <div className="hidden px-6 pb-6 text-xl font-bold md:block">🍠 地瓜營運</div>
       <ul className="mx-auto flex max-w-lg md:max-w-none md:flex-col md:gap-1 md:px-3">
         {NAV_ITEMS.map((t) => {
-          // 手機：帳戶、個人、設定收進「更多」
-          let a = t.key === active || (t.key === "more" && ["more", "accounts", "personal", "settings"].includes(active));
+          // 手機：個人、設定收進「更多」
+          let a = t.key === active || (t.key === "more" && ["more", "personal", "settings"].includes(active));
           return (
             <li key={t.key} className={cx("flex-1", t.desktopOnly && "hidden md:block", t.mobileOnly && "md:hidden")}>
               <a
