@@ -28,6 +28,95 @@ const loadPortionOpts = () => {
   return { price: "50", yieldPct: "100", jin: {} };
 };
 
+// 漲價試算：進價從 A 漲到 B，一份要賣多少才維持原本的毛利
+function RaiseCalc({ items, data, opts, yieldRate, salePrice }) {
+  let [itemId, setItemId] = React.useState(items[0]?.id ?? "");
+  let r = data.get(itemId);
+  let [oldP, setOldP] = React.useState("");
+  let [newP, setNewP] = React.useState("");
+  let [size, setSize] = React.useState(9);
+  React.useEffect(() => {
+    if (!r) return;
+    setOldP(String(r.prev ?? r.latest));
+    setNewP(String(r.latest));
+  }, [itemId]);
+  if (!items.length || !r) return null;
+  let it = items.find((x) => x.id === itemId);
+  let taels = (Number(opts.jin[itemId] ?? DEFAULT_JIN) || Number(DEFAULT_JIN)) * TAELS_PER_JIN * yieldRate;
+  let oldCost = ((Number(oldP) || 0) / taels) * size;
+  let newCost = ((Number(newP) || 0) / taels) * size;
+  let margin = salePrice ? (salePrice - oldCost) / salePrice : 0;
+  let keepPct = margin < 1 ? newCost / (1 - margin) : salePrice;
+  let keepAmt = salePrice + (newCost - oldCost);
+  let up5 = (v) => Math.ceil(v / 5) * 5;
+  let lossPerPack = Math.floor(taels / size) * (newCost - oldCost);
+  return (
+    <Card className="mb-4">
+      <div className="mb-2 text-lg font-bold">📈 漲價試算</div>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="哪一種">
+          <select className="field" value={itemId} onChange={(e) => setItemId(e.target.value)}>
+            {items.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="每份幾兩">
+          <select className="field" value={size} onChange={(e) => setSize(Number(e.target.value))}>
+            {PORTION_SIZES.map((x) => (
+              <option key={x} value={x}>
+                {x} 兩
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="原本每包進價" hint={r.prev ? `${shortDate(r.prevDate)} 以前是 ${money(r.prev)}` : undefined}>
+          <input className="field tnum font-bold" inputMode="numeric" value={oldP} onChange={(e) => setOldP(e.target.value)} />
+        </Field>
+        <Field label="現在每包進價" hint={`最近 ${shortDate(r.latestDate)} 是 ${money(r.latest)}`}>
+          <input className="field tnum font-bold" inputMode="numeric" value={newP} onChange={(e) => setNewP(e.target.value)} />
+        </Field>
+      </div>
+      <div className="tnum rounded-xl bg-sunk p-3 text-sm">
+        <div className="flex justify-between">
+          <span>每份（{size} 兩）成本</span>
+          <span>
+            ${oldCost.toFixed(1)} → <b className={newCost > oldCost ? "text-warn" : "text-leaf"}>${newCost.toFixed(1)}</b>（{newCost >= oldCost ? "+" : "−"}${Math.abs(newCost - oldCost).toFixed(1)}）
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span>現在賣 {money(salePrice)}，毛利率</span>
+          <span>
+            {salePrice ? Math.round(margin * 100) : 0}% → {salePrice ? Math.round(((salePrice - newCost) / salePrice) * 100) : 0}%
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span>不調價，每包少賺</span>
+          <b className={lossPerPack > 0 ? "text-warn" : "text-leaf"}>{money(Math.round(lossPerPack))}</b>
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2 text-center">
+        <div className="rounded-xl border border-line p-2">
+          <div className="text-xs text-muted">維持毛利率 {Math.round(margin * 100)}%</div>
+          <div className="tnum text-xl font-bold">{money(up5(keepPct))}</div>
+          <div className="text-xs text-muted">（算出 ${keepPct.toFixed(1)}，取 5 元）</div>
+        </div>
+        <div className="rounded-xl border border-line p-2">
+          <div className="text-xs text-muted">每份賺一樣多</div>
+          <div className="tnum text-xl font-bold">{money(up5(keepAmt))}</div>
+          <div className="text-xs text-muted">（算出 ${keepAmt.toFixed(1)}，取 5 元）</div>
+        </div>
+      </div>
+      <p className="mt-2 text-sm text-muted">
+        不想漲價也可以改份量：{it?.name}賣 {money(salePrice)} 要維持毛利率，每份大約改成{" "}
+        <b>{salePrice && newCost ? ((salePrice * (1 - margin)) / (newCost / size)).toFixed(1) : "—"} 兩</b>。
+      </p>
+    </Card>
+  );
+}
+
 export function PortionCost() {
   let e = useStore();
   let [t, setT] = React.useState(loadPortionOpts);
@@ -84,9 +173,12 @@ export function PortionCost() {
         continue;
       }
       let p = y.get(_.id);
+      let before = u.find((g) => Math.abs(g.p - u[0].p) >= 0.5);
       map.set(_.id, {
         latest: u[0].p,
         latestDate: u[0].d,
+        prev: before?.p ?? null,
+        prevDate: before?.d ?? null,
         day: p && Number(p.system_price) > 0 ? Number(p.system_price) : null,
         daySrc: p?.source ?? "",
       });
@@ -96,7 +188,7 @@ export function PortionCost() {
   let c = Number(t.price) || 0;
   let b = Math.min(100, Math.max(10, Number(t.yieldPct) || 100)) / 100;
   return (
-    <Page title="每份成本試算" backTo="/purchases">
+    <Page title="每份成本・漲價試算" backTo="/purchases">
       <Card className="mb-4">
         <Field label="哪一天的地瓜" hint="用這天實際烤的地瓜進貨成本（先進先出）">
           <input
@@ -147,6 +239,7 @@ export function PortionCost() {
       >
         {(m) => (
           <>
+            <RaiseCalc items={i.filter((d) => m.has(d.id))} data={m} opts={t} yieldRate={b} salePrice={c} />
             {i
               .filter((d) => m.has(d.id))
               .map((d) => {

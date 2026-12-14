@@ -751,28 +751,47 @@ ${N.name} ${Z} \u6708\u7684\u79DF\u91D1\u9084\u6C92\u9810\u4ED8\uFF1A${money(O.a
         aria-label="跳到"
         className="sticky top-0 z-10 -mx-4 mb-4 flex gap-2 overflow-x-auto bg-bg/95 px-4 py-2 backdrop-blur"
       >
-        {[
-          ["income", "收入"],
-          ["rent", "租金"],
-          ["counts", "地瓜"],
-          ["misc", "雜支"],
-          ["life", "生活"],
-          ["note", "備註"],
-        ].map(([N, O]) => (
-          <button
-            key={N}
-            type="button"
-            onClick={() =>
-              document.getElementById(N)?.scrollIntoView({
-                behavior: "smooth",
-                block: "start",
-              })
-            }
-            className="min-h-10 flex-1 shrink-0 whitespace-nowrap rounded-full bg-card px-2 text-[0.95rem] font-bold text-flesh-ink active:bg-sunk"
-          >
-            {O}
-          </button>
-        ))}
+        {(() => {
+          // 收攤後照順序填：① 收入 → ② 租金 → ③ 地瓜 → ④ 雜支 → ⑤ 存檔；填過的打勾
+          let resting = E.status !== "open";
+          let done = {
+            income: jh + Yh > 0,
+            rent: resting || !E.marketId || xa(E.rent) > 0 || E.prepaid,
+            counts: Object.values(E.counts ?? {}).some((c) => Number(c?.cooked) > 0 || Number(c?.carried) > 0),
+            misc: Qh > 0,
+            life: false,
+            note: !!(E.note ?? "").trim(),
+          };
+          let steps = [
+            ["income", "收入", true],
+            ["rent", "租金", true],
+            ["counts", "地瓜", true],
+            ["misc", "雜支", true],
+            ["life", "生活", false],
+            ["note", "備註", false],
+          ];
+          let main = steps.filter((x) => x[2]);
+          let next = main.find(([k]) => !done[k]);
+          return steps.map(([N, O, isStep]) => (
+            <button
+              key={N}
+              type="button"
+              onClick={() =>
+                document.getElementById(N)?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "start",
+                })
+              }
+              className={cx(
+                "min-h-10 flex-1 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[0.95rem] font-bold active:bg-sunk",
+                done[N] ? "bg-leaf-soft text-leaf" : next?.[0] === N ? "bg-flesh text-on-flesh" : "bg-card text-flesh-ink"
+              )}
+            >
+              {isStep ? (done[N] ? "✓ " : `${main.findIndex((x) => x[0] === N) + 1} `) : ""}
+              {O}
+            </button>
+          ));
+        })()}
       </nav>
       <fieldset disabled={fe} className={cx("m-0 min-w-0 border-0 p-0", fe && "opacity-80")}>
         <Section>

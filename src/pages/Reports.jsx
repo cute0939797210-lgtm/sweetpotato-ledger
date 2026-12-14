@@ -17,8 +17,10 @@ import {
   cx,
   useFeedback,
 } from "../components/ui.jsx";
+import { holidayName } from "../lib/holidays.js";
 import {
   WEEKDAYS,
+  addDays,
   addMonths,
   money,
   monthEnd,
@@ -453,6 +455,135 @@ function CostRatio({ year }) {
   );
 }
 
+// 營收分析：各市場在平日、週末、國定假日、下雨天的平均營收
+async function rainDays(from, to) {
+  // 沒記天氣的日子，用 Open-Meteo 的歷史雨量（台北）補：當天雨量 ≥ 1mm 算下雨
+  const key = `rain:${from}:${to}`;
+  try {
+    const c = JSON.parse(localStorage.getItem(key) || "null");
+    if (c && Date.now() - c.at < 86400000 * 3) return c.days;
+  } catch {}
+  const end = to < addDays(today_(), -6) ? to : addDays(today_(), -6);
+  if (end < from) return {};
+  const res = await fetch(
+    `https://archive-api.open-meteo.com/v1/archive?latitude=25.05&longitude=121.53&start_date=${from}&end_date=${end}&daily=precipitation_sum&timezone=Asia%2FTaipei`
+  );
+  if (!res.ok) return {};
+  const j = await res.json();
+  const days = {};
+  (j.daily?.time ?? []).forEach((d, i) => {
+    days[d] = Number(j.daily.precipitation_sum[i]) >= 1;
+  });
+  try {
+    localStorage.setItem(key, JSON.stringify({ at: Date.now(), days }));
+  } catch {}
+  return days;
+}
+
+function RevenueAnalysis({ year }) {
+  let t = useStore();
+  let q = useQuery(async () => {
+    let from = `${year}-01-01`;
+    let to = `${year}-12-31` < today_() ? `${year}-12-31` : today_();
+    let [days, rows, rain] = await Promise.all([
+      db.select("business_days", { where: [isNull("deleted_at"), gte("day", from), lte("day", to), eq("status", "open")] }),
+      db.select("v_pnl_entries", { where: [gte("entry_date", from), lte("entry_date", to)] }),
+      rainDays(from, to).catch(() => ({})),
+    ]);
+    let rev = {};
+    for (let r of rows) {
+      if (r.kind === "income" && Number(r.tier) === 1 && r.business_day_id) rev[r.business_day_id] = (rev[r.business_day_id] ?? 0) + Number(r.amount);
+    }
+    return days
+      .filter((d) => d.market_id && rev[d.id] > 0)
+      .map((d) => {
+        let w = new Date(d.day + "T00:00:00").getDay();
+        let manual = d.weather ?? "";
+        return {
+          day: d.day,
+          market: d.market_id,
+          rev: rev[d.id],
+          w,
+          holiday: !!holidayName(d.day),
+          weekend: w === 0 || w === 6,
+          rain: /雨|颱風/.test(manual) || (!manual && rain[d.day] === true),
+        };
+      });
+  }, [year]);
+  if (!q.data || q.data.length < 5) return null;
+  let avg = (list) => (list.length ? list.reduce((a, x) => a + x.rev, 0) / list.length : null);
+  let groups = [
+    ["平日", (x) => !x.weekend && !x.holiday && !x.rain],
+    ["週末", (x) => x.weekend && !x.holiday && !x.rain],
+    ["假日", (x) => x.holiday],
+    ["下雨", (x) => x.rain],
+  ];
+  let markets = [...new Set(q.data.map((x) => x.market))]
+    .map((id) => ({ id, name: t.market(id)?.name ?? "", list: q.data.filter((x) => x.market === id) }))
+    .sort((a, b) => b.list.length - a.list.length);
+  let cell = (list) => {
+    let a = avg(list);
+    return a == null ? <span className="text-muted">—</span> : (
+      <>
+        {money(Math.round(a))}
+        <div className="text-[0.65rem] text-muted">{list.length} 天</div>
+      </>
+    );
+  };
+  let wk = [1, 2, 3, 4, 5, 6, 0].map((w) => ({ key: String(w), label: WEEKDAYS[w], value: Math.round(avg(q.data.filter((x) => x.w === w)) ?? 0) }));
+  let best = [...wk].sort((a, b) => b.value - a.value)[0];
+  let rainAll = avg(q.data.filter((x) => x.rain));
+  let dryAll = avg(q.data.filter((x) => !x.rain));
+  return (
+    <Section title="📊 營收分析（每天平均營收）">
+      <Card>
+        <ColumnChart data={wk} label="星期幾的平均營收" />
+        <p className="mt-2 text-sm text-muted">
+          {year} 年出攤 {q.data.length} 天，<b>星期{best.label}</b>平均最好（{money(best.value)}）。
+          {rainAll != null && dryAll ? ` 下雨天平均 ${money(Math.round(rainAll))}，比沒下雨${rainAll < dryAll ? "少" : "多"} ${Math.abs(Math.round((1 - rainAll / dryAll) * 100))}%。` : ""}
+        </p>
+        <div className="mt-3 overflow-x-auto">
+          <table className="tnum w-full text-sm">
+            <thead>
+              <tr className="text-muted">
+                <th className="py-1 text-left font-normal">市場</th>
+                {groups.map(([g]) => (
+                  <th key={g} className="text-right font-normal">
+                    {g}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {markets.map((m) => (
+                <tr key={m.id} className="border-t border-line align-top">
+                  <td className="py-1.5">{m.name}</td>
+                  {groups.map(([g, f]) => (
+                    <td key={g} className="py-1.5 text-right">
+                      {cell(m.list.filter(f))}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              <tr className="border-t-2 border-line align-top font-bold">
+                <td className="py-1.5">全部</td>
+                {groups.map(([g, f]) => (
+                  <td key={g} className="py-1.5 text-right">
+                    {cell(q.data.filter(f))}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          「下雨」用每日記帳填的天氣；沒填的日子用台北的歷史雨量（雨量 1mm 以上）補。「假日」是國定假日。平日、週末不含國定假日和下雨天。
+        </p>
+      </Card>
+    </Section>
+  );
+}
+
 function YearReport({ year }) {
   let t = useStore();
   let { toast } = useFeedback();
@@ -544,6 +675,7 @@ function YearReport({ year }) {
   return (
     <>
       <CostRatio year={year} />
+      <RevenueAnalysis year={year} />
       <QueryView
         q={n}
         loadingText="載入年報中…"

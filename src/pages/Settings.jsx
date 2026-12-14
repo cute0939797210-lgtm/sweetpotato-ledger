@@ -135,6 +135,27 @@ function applyTheme(e) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t || "#7a3350");
 }
 
+function BigTextToggle() {
+  let [on, setOn] = React.useState(() => document.documentElement.getAttribute("data-big") === "1");
+  return (
+    <Card className="mt-3 p-4">
+      <Toggle
+        checked={on}
+        onChange={(v) => {
+          setOn(v);
+          if (v) document.documentElement.setAttribute("data-big", "1");
+          else document.documentElement.removeAttribute("data-big");
+          try {
+            localStorage.setItem("app_big", v ? "1" : "");
+          } catch {}
+        }}
+        label="大字模式"
+        hint="字和按鈕都放大，在攤位上單手比較好按（只影響這支手機）"
+      />
+    </Card>
+  );
+}
+
 function ThemePicker() {
   let [e, setE] = React.useState(() => document.documentElement.getAttribute("data-theme") || "potato");
   return (
@@ -247,6 +268,7 @@ function SettingsHome() {
     <Page title="設定">
       <Section title="外觀">
         <ThemePicker />
+        <BigTextToggle />
       </Section>
       <Section title="基本資料">
         <List>

@@ -96,7 +96,10 @@ export function TxnList({ txns, showDate = true }) {
           >
             {showDate && <span className="tnum w-11 shrink-0 pt-0.5 text-sm text-muted">{shortDate(n.txn_date)}</span>}
             <span className="min-w-0 flex-1">
-              <span className="line-clamp-1 break-all">{txnLabel(n, a)}</span>
+              <span className="line-clamp-1 break-all">
+                {String(n.attachment_url ?? "").startsWith("data:image/") && <span aria-label="有收據照片">📎 </span>}
+                {txnLabel(n, a)}
+              </span>
               <span className="line-clamp-1 text-sm text-muted">{txnMeta(n, a)}</span>
             </span>
             <span className={cx("tnum shrink-0 font-bold", l > 0 && "text-leaf", l < 0 && "text-skin")}>

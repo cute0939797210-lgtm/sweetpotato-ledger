@@ -136,7 +136,7 @@ async function authRequest(e, t) {
       body: JSON.stringify(t),
     });
   } catch {
-    throw new DbError("網路連線失敗，請檢查網路後再試一次。");
+    throw new DbError("網路連線失敗，請檢查網路後再試一次。", 0, "network");
   }
   let l = await n.json().catch(() => ({}));
   if (!n.ok) {
@@ -248,7 +248,126 @@ function buildQuery(e) {
   return urlSearchParams.toString();
 }
 
+// ---------------------------------------------------------------------
+// 離線：讀取用上次的快取；寫入先存在手機（outbox），有網路自動上傳
+const OUTBOX_KEY = "sp:outbox";
+const CACHE_PREFIX = "sp:cache:";
+const outboxListeners = new Set();
+export const offline = {
+  list() {
+    try {
+      return JSON.parse(lsGet(OUTBOX_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  },
+  save(list) {
+    lsSet(OUTBOX_KEY, list.length ? JSON.stringify(list) : null);
+    outboxListeners.forEach((f) => f(list));
+  },
+  onChange(f) {
+    outboxListeners.add(f);
+    return () => outboxListeners.delete(f);
+  },
+  usingCache: false,
+};
+const newId = () =>
+  globalThis.crypto?.randomUUID?.() ??
+  "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === "x" ? r : (r & 3) | 8).toString(16);
+  });
+function enqueue(path, init) {
+  let body = init.body;
+  let result = null;
+  // 新增的資料先給 id，重送時不會重複
+  if (init.method === "POST" && !path.startsWith("rpc/") && body) {
+    let rows = JSON.parse(body);
+    let arr = (Array.isArray(rows) ? rows : [rows]).map((r) => ({ id: r.id ?? newId(), ...r }));
+    body = JSON.stringify(Array.isArray(rows) ? arr : arr[0]);
+    result = arr;
+  }
+  let list = offline.list();
+  list.push({ id: newId(), path, method: init.method, body, at: new Date().toISOString() });
+  offline.save(list);
+  window.dispatchEvent(new CustomEvent("sp:queued"));
+  return result ?? [];
+}
+let flushing = null;
+export function flushOutbox() {
+  flushing ??= (async () => {
+    let done = 0;
+    for (;;) {
+      let list = offline.list();
+      let job = list.find((j) => !j.failed);
+      if (!job) break;
+      try {
+        await rawRequest(job.path, { method: job.method, body: job.body });
+      } catch (err) {
+        if (err instanceof DbError && err.detail === "network") break; // 還是沒網路，等下次
+        // 重送時已經存在（之前其實有送到）→ 當作成功
+        if (!(err instanceof DbError && /已經存在/.test(err.friendly))) {
+          offline.save(offline.list().map((j) => (j.id === job.id ? { ...j, failed: err.friendly || "上傳失敗" } : j)));
+          continue;
+        }
+      }
+      offline.save(offline.list().filter((j) => j.id !== job.id));
+      done++;
+    }
+    return done;
+  })().finally(() => {
+    flushing = null;
+  });
+  return flushing;
+}
+function cacheGet(path) {
+  try {
+    let v = lsGet(CACHE_PREFIX + path);
+    return v ? JSON.parse(v) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function cachePut(path, data) {
+  try {
+    let v = JSON.stringify(data);
+    if (v.length > 300000) return;
+    localStorage.setItem(CACHE_PREFIX + path, v);
+  } catch {
+    // 空間不夠：清掉舊的快取
+    try {
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith(CACHE_PREFIX))
+        .forEach((k) => localStorage.removeItem(k));
+    } catch {}
+  }
+}
+
 async function request(e, t = {}) {
+  let write = t.method && t.method !== "GET";
+  try {
+    let r = await rawRequest(e, t);
+    if (!write) {
+      cachePut(e, r);
+      offline.usingCache = false;
+    } else if (offline.list().some((j) => !j.failed)) {
+      flushOutbox();
+    }
+    return r;
+  } catch (err) {
+    if (err instanceof DbError && err.detail === "network") {
+      if (write) return enqueue(e, t);
+      let c = cacheGet(e);
+      if (c !== undefined) {
+        offline.usingCache = true;
+        return c;
+      }
+    }
+    throw err;
+  }
+}
+
+async function rawRequest(e, t = {}) {
   let a = requireConfig();
   await ensureSession();
   let n;
@@ -264,7 +383,7 @@ async function request(e, t = {}) {
       },
     });
   } catch {
-    throw new DbError("網路連線失敗，資料沒有儲存。請檢查網路後再試一次。");
+    throw new DbError("網路連線失敗，資料沒有儲存。請檢查網路後再試一次。", 0, "network");
   }
   if (n.status === 204) {
     return [];

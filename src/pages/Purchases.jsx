@@ -1,4 +1,5 @@
 import * as React from "react";
+import { PhotoAttach, PhotoView, isPhoto } from "../components/PhotoAttach.jsx";
 import { COUNT_DAYS_KEY, FREIGHT_KEY, PRESETS_KEY, saveSetting, settingOf } from "../lib/settings.js";
 import {
   Badge,
@@ -270,6 +271,7 @@ function PurchaseForm({ existing }) {
   let [y, setY] = React.useState(existing?.o.paid_account_id ?? t.acctByCode("POST")?.id ?? t.cashAccountId ?? "");
   let [v, setV] = React.useState(existing?.o.paid_fee ? String(Number(existing.o.paid_fee)) : "");
   let [u, setU] = React.useState(existing?.o.note ?? "");
+  let [photo, setPhoto] = React.useState(existing?.o.attachment_url ?? null);
   let [g, setG] = React.useState(
     existing
       ? existing.lines.map((U) => ({
@@ -394,11 +396,16 @@ function PurchaseForm({ existing }) {
       })),
     };
     if (
-      await run(() =>
-        db.rpc("save_purchase", {
+      await run(async () => {
+        let newId = await db.rpc("save_purchase", {
           p: K,
-        })
-      )
+        });
+        let oid = existing?.o.id ?? (typeof newId === "string" ? newId : null);
+        if (oid && (photo ?? null) !== (existing?.o.attachment_url ?? null)) {
+          await db.update("purchase_orders", { attachment_url: photo ?? null }, [eq("id", oid)]);
+        }
+        return true;
+      })
     ) {
       goBack("/purchases");
     }
@@ -601,9 +608,10 @@ function PurchaseForm({ existing }) {
             <MoneyInput compact value={v} placeholder="0" onChange={setV} />
           </Field>
         )}
-        <Field label="備註（選填）" className="mb-0">
+        <Field label="備註（選填）">
           <input className="field" value={u} onChange={(U) => setU(U.target.value)} />
         </Field>
+        <PhotoAttach value={photo} onChange={setPhoto} label="進貨單／收據照片（選填）" />
       </Card>
       {k && (
         <p role="alert" className="mb-3 font-bold text-warn">
@@ -1600,6 +1608,14 @@ function SupplierDetail({ id }) {
     };
   }, [id]);
   let [settleAll, setSettleAll] = React.useState(() => window.location.hash.includes("settle=1"));
+  let [viewPhoto, setViewPhoto] = React.useState(null);
+  let [onlyOpen, setOnlyOpen] = React.useState(() => {
+    try {
+      return localStorage.getItem("supplier_only_open") === "1";
+    } catch {
+      return false;
+    }
+  });
   return (
     <Page title={`${a?.name ?? "供應商"} \u9010\u7B46\u660E\u7D30`} backTo="/purchases/suppliers">
       <QueryView q={n} loadingText="載入明細中…">
@@ -1614,6 +1630,7 @@ function SupplierDetail({ id }) {
               let remaining = st ? Math.round((Number(st.total) - Number(st.paid)) * 100) / 100 : r;
               return {
                 id: m.id,
+                photo: m.attachment_url ?? null,
                 raw: d,
                 remaining,
                 status: st?.status ?? (Math.abs(r) < 0.5 ? "paid" : r < 0 ? "receivable" : "unpaid"),
@@ -1684,11 +1701,29 @@ function SupplierDetail({ id }) {
                   </Btn>
                 )}
               </Card>
+              {o.length > 0 && (
+                <Segmented
+                  className="mb-3"
+                  value={onlyOpen ? "open" : "all"}
+                  onChange={(v) => {
+                    setOnlyOpen(v === "open");
+                    try {
+                      localStorage.setItem("supplier_only_open", v === "open" ? "1" : "");
+                    } catch {}
+                  }}
+                  options={[
+                    { value: "all", label: "全部明細" },
+                    { value: "open", label: `只看沒結清（${o.filter((m) => m.kind === "order" && m.status !== "paid" && Math.abs(m.remaining) >= 0.5).length}）` },
+                  ]}
+                />
+              )}
               {o.length === 0 ? (
                 <Empty text="還沒有進貨或付款" />
+              ) : onlyOpen && !o.some((m) => m.kind === "order" && m.status !== "paid" && Math.abs(m.remaining) >= 0.5) ? (
+                <Empty text="全部都結清了 ✓" />
               ) : (
                 <div className="overflow-hidden rounded-2xl bg-card">
-                  {[...o].reverse().map((m, d) => (
+                  {[...o].reverse().filter((m) => !onlyOpen || (m.kind === "order" && m.status !== "paid" && Math.abs(m.remaining) >= 0.5)).map((m, d) => (
                     <div
                       key={d}
                       role="button"
@@ -1701,6 +1736,19 @@ function SupplierDetail({ id }) {
                       <div className="flex items-baseline justify-between gap-2">
                         <span>
                           <span className="text-sm text-muted">{shortDate(m.date)}</span> <b>{m.title}</b>
+                          {isPhoto(m.photo) && (
+                            <button
+                              type="button"
+                              aria-label="看收據"
+                              className="ml-1"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setViewPhoto(m.photo);
+                              }}
+                            >
+                              📎
+                            </button>
+                          )}
                           {m.kind === "order" && m.status === "paid" && (
                             <span className="ml-1.5 align-middle">
                               <Badge tone="leaf">✓ 已結清</Badge>
@@ -1746,6 +1794,7 @@ function SupplierDetail({ id }) {
               <p className="mt-2 px-1 text-sm text-muted">
                 最新的在最上面。+ 是進貨（欠款增加），− 是付款或轉出給對方（欠款減少）。要跟對方一次算清楚，按上面「對帳結清」；只結一筆，按那筆的「結清」。點任何一筆可以打開修改。
               </p>
+              <PhotoView src={viewPhoto} onClose={() => setViewPhoto(null)} />
               {settleAll && (
                 <SettleAllSheet
                   supplier={a ?? { id, name: "" }}

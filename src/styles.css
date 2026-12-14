@@ -160,6 +160,9 @@
   --c-profit: #3f9d70;
   color-scheme: dark;
 }
+html[data-big="1"] {
+  font-size: 118.75%;
+}
 html {
   -webkit-text-size-adjust: 100%;
 }

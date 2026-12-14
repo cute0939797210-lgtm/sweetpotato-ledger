@@ -1,5 +1,6 @@
 import * as React from "react";
 import * as ReactDOM from "react-dom/client";
+import { OfflineBar } from "./components/OfflineBar.jsx";
 import { FeedbackProvider, cx } from "./components/ui.jsx";
 import { useRoute } from "./lib/router.js";
 import { StoreProvider, useStore } from "./lib/store.jsx";
@@ -40,6 +41,7 @@ const NAV_ITEMS = [
   {
     href: "#/accounts",
     key: "accounts",
+    desktopOnly: true,
     label: "帳戶",
     icon: "M3 9.5 12 4l9 5.5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18",
   },
@@ -52,16 +54,61 @@ const NAV_ITEMS = [
   {
     href: "#/personal",
     key: "personal",
+    desktopOnly: true,
     label: "個人",
     icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   },
   {
+    href: "#/more",
+    key: "more",
+    mobileOnly: true,
+    label: "更多",
+    icon: "M5 12h.01M12 12h.01M19 12h.01M4 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM11 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM18 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0z",
+  },
+  {
     href: "#/settings",
     key: "settings",
+    desktopOnly: true,
     label: "設定",
     icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z",
   },
 ];
+
+const MORE_LINKS = [
+  { href: "#/accounts", icon: "🏦", label: "帳戶", hint: "金庫、郵局餘額、代墊" },
+  { href: "#/personal", icon: "👤", label: "個人", hint: "家庭收入、生活開銷、薪水" },
+  { href: "#/purchases/suppliers", icon: "🤝", label: "供應商帳款", hint: "跟阿基、三峽對帳結清" },
+  { href: "#/purchases/stock", icon: "📦", label: "庫存・盤點", hint: "倉庫剩幾包、盤點" },
+  { href: "#/portion-cost", icon: "🧮", label: "每份成本・漲價試算", hint: "漲價後每份要賣多少" },
+  { href: "#/reports/year", icon: "📈", label: "年報・成本率・營收分析", hint: "哪個市場、哪天生意好" },
+  { href: "#/reconcile", icon: "🅿️", label: "停車・加油對帳", hint: "跟悠遊卡、信用卡帳單核對" },
+  { href: "#/settings/markets", icon: "📅", label: "攤位月曆・生日", hint: "出攤、租金、國定假日" },
+  { href: "#/settings", icon: "⚙️", label: "設定", hint: "分類、市場、備份、外觀、大字" },
+];
+
+function More() {
+  return (
+    <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-4">
+      <h1 className="mb-4 text-[1.6rem] font-bold">更多</h1>
+      <div className="overflow-hidden rounded-2xl bg-card">
+        {MORE_LINKS.map((x) => (
+          <a key={x.href} href={x.href} className="flex min-h-16 items-center gap-3 border-b border-line px-4 py-2 last:border-b-0 active:bg-sunk">
+            <span className="text-2xl" aria-hidden>
+              {x.icon}
+            </span>
+            <span className="flex-1">
+              <span className="block font-bold">{x.label}</span>
+              <span className="block text-sm text-muted">{x.hint}</span>
+            </span>
+            <span className="text-muted" aria-hidden>
+              ›
+            </span>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function BottomNav({ active }) {
   return (
@@ -72,9 +119,10 @@ function BottomNav({ active }) {
       <div className="hidden px-6 pb-6 text-xl font-bold md:block">🍠 地瓜營運</div>
       <ul className="mx-auto flex max-w-lg md:max-w-none md:flex-col md:gap-1 md:px-3">
         {NAV_ITEMS.map((t) => {
-          let a = t.key === active;
+          // 手機：帳戶、個人、設定收進「更多」
+          let a = t.key === active || (t.key === "more" && ["more", "accounts", "personal", "settings"].includes(active));
           return (
-            <li key={t.key} className="flex-1">
+            <li key={t.key} className={cx("flex-1", t.desktopOnly && "hidden md:block", t.mobileOnly && "md:hidden")}>
               <a
                 href={t.href}
                 aria-current={a ? "page" : undefined}
@@ -135,6 +183,9 @@ function Shell() {
     );
   } else {
     switch (a) {
+      case "more":
+        l = <More />;
+        break;
       case "daily":
         l = <Daily route={route} />;
         break;
@@ -183,6 +234,7 @@ function Shell() {
       : a ?? "";
   return (
     <div className="min-h-dvh md:pl-56 print:pl-0">
+      <OfflineBar />
       <main key={route.path + (n ?? "")}>{l}</main>
       <BottomNav active={active} />
     </div>

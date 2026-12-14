@@ -1,4 +1,5 @@
 import * as React from "react";
+import { PhotoAttach } from "../components/PhotoAttach.jsx";
 import { CashCounter } from "../components/CashCounter.jsx";
 import { TxnList } from "../components/TxnList.jsx";
 import {
@@ -235,6 +236,7 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
         description: txn.description ?? "",
         note: txn.note ?? "",
         orderId: txn.purchase_order_id ?? "",
+        photo: txn.attachment_url ?? null,
       };
     }
     let f = Object.fromEntries(Object.entries(preset ?? {}).filter(([, k]) => k));
@@ -420,6 +422,7 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
       fee: r_type === "transfer" || r_type === "payment" ? parseMoney(r.fee).amount : 0,
       description: r.description || null,
       note: r.note || null,
+      ...(r.type === "expense" || r.type === "payment" ? { attachment_url: r.photo ?? null } : {}),
       ...(personal && txn?.source === "daily"
         ? {
             source: "manual",
@@ -797,7 +800,7 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
             }
           />
         </Field>
-        <Field label="備註（選填）" className="mb-0">
+        <Field label="備註（選填）" className={r.type === "expense" || r.type === "payment" ? undefined : "mb-0"}>
           <input
             className="field"
             value={r.note}
@@ -808,6 +811,7 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
             }
           />
         </Field>
+        {(r.type === "expense" || r.type === "payment") && <PhotoAttach value={r.photo} onChange={(photo) => _({ photo })} />}
       </Card>
       <div className="flex gap-3">
         {txn && (

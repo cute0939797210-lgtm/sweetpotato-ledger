@@ -182,6 +182,7 @@ function Alerts() {
     };
   }, [e.markets.length]);
   let [, force] = React.useReducer((x) => x + 1, 0);
+  let [showAll, setShowAll] = React.useState(false);
   if (!t.data) {
     return null;
   }
@@ -263,7 +264,7 @@ function Alerts() {
   return (
     <Section title="今天要做的事" aside={<span className="text-sm text-muted">{all.length} 件</span>}>
       <List>
-        {all.map((s) => (
+        {(showAll ? all : all.slice(0, 3)).map((s) => (
           <div key={s.key ?? s.text} className="flex items-center border-b border-line last:border-b-0">
             <a href={s.href} className="flex flex-1 items-center gap-3 px-4 py-3 active:bg-sunk">
               {s.tone === "info" ? null : <Badge tone={s.tone}>{s.tone === "warn" ? "注意" : "待處理"}</Badge>}
@@ -289,6 +290,11 @@ function Alerts() {
             )}
           </div>
         ))}
+        {all.length > 3 && (
+          <button type="button" className="min-h-12 w-full text-center font-bold text-flesh-ink active:bg-sunk" onClick={() => setShowAll(!showAll)}>
+            {showAll ? "收起來" : `還有 ${all.length - 3} 件 ›`}
+          </button>
+        )}
       </List>
     </Section>
   );
