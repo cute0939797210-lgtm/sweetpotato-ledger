@@ -1,6 +1,6 @@
 // 🍠 Service Worker：App 本身可離線開啟；資料一律即時連線（不快取帳務資料，避免看到舊數字）
-const CACHE = "sp-fd5aabb036";
-const SHELL = ["./", "./index.html", "./app.js?v=fd5aabb036", "./app.css?v=fd5aabb036", "./config.js?v=fd5aabb036", "./manifest.webmanifest", "./icons/icon-192.png", "./chunks/chunk-PHKIAKHS.js", "./chunks/jszip.min-YPRE4EN6.js"];
+const CACHE = "sp-532e6efd99";
+const SHELL = ["./", "./index.html", "./app.js?v=532e6efd99", "./app.css?v=532e6efd99", "./config.js?v=532e6efd99", "./manifest.webmanifest", "./icons/icon-192.png", "./chunks/chunk-PHKIAKHS.js", "./chunks/jszip.min-YPRE4EN6.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
