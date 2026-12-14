@@ -1,0 +1,18 @@
+import { chromium } from '/home/claude/.npm-global/lib/node_modules/playwright/index.mjs';
+import { install } from './mock.mjs';
+import * as F from './fixtures.mjs';
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const log=[]; await install(ctx, log);
+const p = await ctx.newPage(); await p.clock.install({ time: new Date('2026-12-14T15:00:00+08:00') }); const errs=[]; p.on('pageerror', e=>errs.push(e.message));
+await p.goto('http://127.0.0.1:8091/'); await p.fill('input[type=email]', 'a@b.c'); await p.fill('input[type=password]', 'pw'); await p.click('button[type=submit]'); await p.waitForTimeout(2000);
+await p.goto('http://127.0.0.1:8091/#/purchases/supplier/' + F.suppliers[2].id); await p.waitForTimeout(1500);
+await p.screenshot({ path: '/home/claude/sp/test/sa0.png' });
+await p.click('text=🤝 對帳結清'); await p.waitForTimeout(600);
+const inp = p.locator('[role=dialog] input[inputmode="decimal"]').first(); await inp.fill('1250'); await p.waitForTimeout(300);
+await p.locator('[role=dialog] select').last().selectOption({ index: 1 }).catch(()=>{});
+await p.waitForTimeout(300);
+await p.screenshot({ path: '/home/claude/sp/test/sa1.png', fullPage: true });
+await p.locator('[role=dialog] button:has-text("確認")').scrollIntoViewIfNeeded();
+await p.screenshot({ path: '/home/claude/sp/test/sa2.png' });
+await p.click('[role=dialog] button:has-text("確認")'); await p.waitForTimeout(1200);
+console.log(errs, log.filter(l=>l.includes('settle_supplier')).map(l=>l.slice(0,600)));
+await b.close();

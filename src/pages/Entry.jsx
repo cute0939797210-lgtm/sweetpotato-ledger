@@ -148,6 +148,46 @@ export function Entry({ route }) {
   );
 }
 
+// 付供應商／供應商還錢：選這筆是結哪一張單（才不會結錯單）
+function OpenOrderPicker({ supplierId, refund, value, onChange }) {
+  let s = useStore();
+  let q = useQuery(async () => {
+    let st = await db.select("v_purchase_order_status", { where: [eq("supplier_id", supplierId)], order: "order_date" });
+    return st.filter((x) => (x.status !== "paid" || x.purchase_order_id === value) && (refund ? Number(x.remaining) < 0 : Number(x.remaining) > 0 || x.purchase_order_id === value));
+  }, [supplierId, refund]);
+  let list = q.data ?? [];
+  let name = s.supplier(supplierId)?.name ?? "";
+  return (
+    <>
+      <div className="mb-3 rounded-xl bg-sunk p-3 text-sm">
+        要跟{name}把好幾筆一次算清楚（互抵、扣代墊）？用
+        <a className="mx-1 font-bold text-flesh-ink underline" href={`#/purchases/supplier/${supplierId}?settle=1`}>
+          🤝 對帳結清
+        </a>
+        比較快。
+      </div>
+      <Field label={refund ? "收的是哪一筆" : "付的是哪一筆"} hint="選了會自動帶金額，那張單會變「已結清」">
+        <select
+          className="field"
+          value={value}
+          onChange={(e) => {
+            let row = list.find((x) => x.purchase_order_id === e.target.value);
+            onChange(e.target.value, row ? Math.abs(Number(row.remaining)) : null);
+          }}
+        >
+          <option value="">（不指定，從最早的開始抵）</option>
+          {list.map((x) => (
+            <option key={x.purchase_order_id} value={x.purchase_order_id}>
+              {shortDate(x.order_date)}・{Number(x.total) < 0 ? "對方要付" : "進貨"} {money(Math.abs(Number(x.total)))}
+              {Math.abs(Number(x.remaining)) >= 0.5 && Math.abs(Number(x.remaining)) < Math.abs(Number(x.total)) - 0.5 ? `（還差 ${money(Math.abs(Number(x.remaining)))}）` : ""}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </>
+  );
+}
+
 function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
   let s = useStore();
   let { saving, run } = useSaver();
@@ -194,6 +234,7 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
         coversTo: txn.covers_to ?? "",
         description: txn.description ?? "",
         note: txn.note ?? "",
+        orderId: txn.purchase_order_id ?? "",
       };
     }
     let f = Object.fromEntries(Object.entries(preset ?? {}).filter(([, k]) => k));
@@ -368,6 +409,8 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
       is_advance: r_type === "expense" && r.isAdvance,
       payment_kind: r_type === "payment" ? r.paymentKind : null,
       supplier_id: r_type === "payment" && (r.paymentKind === "supplier" || r.paymentKind === "supplier_refund") ? r.supplierId : null,
+      purchase_order_id:
+        r_type === "payment" && (r.paymentKind === "supplier" || r.paymentKind === "supplier_refund") && r.orderId ? r.orderId : null,
       market_id:
         (((r_type === "payment" && r.paymentKind === "rent_prepay") || r_type === "income" || r_type === "expense") &&
           r.marketId) ||
@@ -528,6 +571,7 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
               onChange={(f) =>
                 _({
                   supplierId: f.target.value,
+                  orderId: "",
                 })
               }
             >
@@ -540,6 +584,14 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
                 ))}
             </select>
           </Field>
+        )}
+        {r.type === "payment" && (r.paymentKind === "supplier" || r.paymentKind === "supplier_refund") && r.supplierId && (
+          <OpenOrderPicker
+            supplierId={r.supplierId}
+            refund={r.paymentKind === "supplier_refund"}
+            value={r.orderId ?? ""}
+            onChange={(orderId, amt) => _(amt != null ? { orderId, amount: String(amt) } : { orderId })}
+          />
         )}
         {r.type === "payment" && r.paymentKind === "rent_prepay" && (
           <>

@@ -979,6 +979,14 @@ var SUPPLIER_CFG = {
       type: "text",
     },
     {
+      key: "payer_id",
+      label: "同一個人的付款人（選填）",
+      type: "select",
+      nullable: true,
+      hint: "例如阿基會幫忙代墊，選「阿基」後，供應商帳款頁會顯示他代墊的錢，「對帳結清」時可以一起扣",
+      options: (st) => [{ value: "", label: "（沒有）" }, ...st.payers.filter((p) => p.is_active).map((p) => ({ value: p.id, label: p.name }))],
+    },
+    {
       key: "sort_order",
       label: "排序",
       type: "number",

@@ -75,7 +75,8 @@ export const v_monthly_category = v_monthly_summary.flatMap((s) => [
   { month: s.month, kind: 'expense', tier: 1, report_group: '攤位租金', category_id: cat('RENT'), category: '攤位租金', amount: Math.round(s.op_expense * 0.3) },
   { month: s.month, kind: 'expense', tier: 3, report_group: '餐費', category_id: cat('MEALS'), category: '餐費', amount: 1200 }]);
 export const v_rent_prepaid = markets.map((m, k) => ({ market_id: m.id, name: m.name, payment_method: 'transfer', prepaid: [4500, 4000, 10000, 4200][k], used: [3000, 3000, 7500, 3150][k], paid_until: '2026-11-30' }));
-export const v_advance_balances = [{ payer_id: payers[1].id, name: 'Minnie', advanced: 21237, repaid: 0 }];
+payers.push({ id: id('p0000000'), name: '阿基', is_active: true, sort_order: 5 }); suppliers[2].payer_id = payers[payers.length - 1].id;
+export const v_advance_balances = [{ payer_id: payers[1].id, name: 'Minnie', advanced: 21237, repaid: 0 }, { payer_id: payers[payers.length - 1].id, name: '阿基', advanced: 2280, repaid: 0 }];
 export const v_supplier_balances = suppliers.map((s, k) => ({ supplier_id: s.id, name: s.name, purchased: [15500, 63000, 650][k], paid: [10000, 63000, 0][k] }));
 const bal = { CASH_BOX: 44003, POST: 69911, MINNIE: 0, OWE_DAD: 1000 };
 export const v_account_balances = accounts.map((a) => ({ account_id: a.id, name: a.name, kind: a.kind, is_business: a.is_business, opening_balance: a.opening_balance, sort_order: a.sort_order, is_active: true, income: 0, expense: 0, transfer_in: 0, transfer_out: 0, payments: 0, balance: bal[a.code] }));
@@ -83,4 +84,4 @@ let run = 30000;
 export const v_account_ledger = txns.filter((t) => t.account_id === acct('CASH_BOX') && t.txn_date >= '2026-11-01').map((t) => { const delta = t.type === 'income' ? t.amount : -t.amount; run += delta;
   return { account_id: t.account_id, txn_date: t.txn_date, txn_id: t.id, type: t.type, created_at: t.created_at, delta, label: categories.find((c) => c.id === t.category_id)?.name ?? '', note: null, account_name: '金庫', balance: run }; });
 export const import_batches = [];
-export const rpc = { day_unit_prices: (b) => items.map((it) => ({ item_id: it.id, system_price: 1210, source: 'fifo' })), last_purchase_price: () => 1260, suggest_markets: () => [], generate_recurring: () => 0 };
+export const rpc = { day_unit_prices: (b) => items.map((it) => ({ item_id: it.id, system_price: 1210, source: 'fifo' })), last_purchase_price: () => 1260, suggest_markets: () => [], generate_recurring: () => 0, settle_supplier: (b) => ({ ok: true, p: b }) };

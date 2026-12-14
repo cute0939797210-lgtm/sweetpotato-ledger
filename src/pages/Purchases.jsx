@@ -258,6 +258,31 @@ function PurchaseForm({ existing }) {
       : s.filter((U) => U.track_inventory).map((U) => i(U.id))
   );
   let [k, setK] = React.useState(null);
+  // 另外付的運費（不算進供應商帳款）：存檔時平均攤到每一包的成本
+  let [fr, setFr] = React.useState(() => {
+    let tot = (existing?.lines ?? []).reduce((x, U) => x + (Number(U.extra_cost) || 0) * Math.max(0, Number(U.quantity)), 0);
+    return tot > 0 ? String(Math.round(tot)) : "";
+  });
+  // 這個供應商每個品項上次的單價
+  let lastQ = useQuery(async () => {
+    if (!b) return {};
+    let os = await db.select("purchase_orders", {
+      where: [isNull("deleted_at"), eq("supplier_id", b)],
+      order: "order_date.desc,created_at.desc",
+      limit: 30,
+    });
+    os = os.filter((x) => x.id !== existing?.o.id);
+    if (!os.length) return {};
+    let ls = await db.select("purchase_lines", { where: [isNull("deleted_at"), inList("purchase_order_id", os.map((x) => x.id))] });
+    let map = {};
+    for (let x of os) {
+      for (let l of ls.filter((l) => l.purchase_order_id === x.id && Number(l.quantity) > 0)) {
+        if (!map[l.item_id]) map[l.item_id] = { price: Number(l.unit_price), date: x.order_date };
+      }
+    }
+    return map;
+  }, [b]);
+  let lastPrice = lastQ.data ?? {};
   let T = (U, W) =>
     setG((K) =>
       K.map((L, V) => {
@@ -291,6 +316,13 @@ function PurchaseForm({ existing }) {
       setK("手續費看不懂，請檢查。");
       return;
     }
+    let frAmt = fr.trim() ? parseMoney(fr)?.amount ?? null : 0;
+    if (frAmt === null || frAmt < 0) {
+      setK("運費看不懂，請檢查。");
+      return;
+    }
+    let packQty = U.filter((V) => Number(V.quantity) > 0 && t.item(V.itemId)?.track_inventory).reduce((x, V) => x + Number(V.quantity), 0);
+    let perPack = frAmt > 0 && packQty > 0 ? Math.round((frAmt / packQty) * 100) / 100 : null;
     setK(null);
     let K = {
       id: existing?.o.id ?? null,
@@ -303,7 +335,7 @@ function PurchaseForm({ existing }) {
         item_id: V.itemId,
         quantity: Number(V.quantity),
         unit_price: parseMoney(V.unitPrice).amount,
-        extra_cost: V.extraCost ?? null,
+        extra_cost: perPack != null && Number(V.quantity) > 0 && t.item(V.itemId)?.track_inventory ? perPack : null,
         note: V.note || null,
       })),
     };
@@ -421,16 +453,21 @@ function PurchaseForm({ existing }) {
                   <Money value={j(U)} />
                 </span>
               </div>
-              {U.extraCost > 0 && (
-                <div className="mt-1 flex items-center justify-between text-sm text-muted">
-                  <span>
-                    另付運費每包 {money(U.extraCost)}，成本算 {money((parseMoney(U.unitPrice)?.amount ?? 0) + U.extraCost)}／包
-                  </span>
-                  <button type="button" className="font-bold underline" onClick={() => T(W, { extraCost: null })}>
-                    拿掉
-                  </button>
-                </div>
-              )}
+              {(() => {
+                let lp = lastPrice[U.itemId];
+                let cur = parseMoney(U.unitPrice)?.amount;
+                if (!lp || !Number(U.quantity) || Number(U.quantity) < 0 || cur == null || Math.abs(lp.price - cur) < 0.005) return null;
+                return (
+                  <div className="mt-1 flex items-center justify-between gap-2 rounded-lg bg-warn-soft px-2 py-1 text-sm">
+                    <span className="text-warn">
+                      上次（{shortDate(lp.date)}）是 <b>{money(lp.price)}</b>，這次填 {money(cur)}
+                    </span>
+                    <button type="button" className="shrink-0 font-bold underline" onClick={() => T(W, { unitPrice: String(lp.price) })}>
+                      用上次的
+                    </button>
+                  </div>
+                );
+              })()}
               <input
                 className="field mt-2 min-h-10 text-sm"
                 placeholder="備註（例如：補 1 包、自己洗）"
@@ -453,6 +490,18 @@ function PurchaseForm({ existing }) {
           <span className="font-bold">總額（自動計算）</span>
           <span className="tnum text-3xl font-bold">{money($)}</span>
         </div>
+        <Field
+          label="另外付的運費（選填）"
+          hint={(() => {
+            let amt = parseMoney(fr)?.amount ?? 0;
+            let q = g.filter((V) => Number(V.quantity) > 0 && t.item(V.itemId)?.track_inventory).reduce((x, V) => x + Number(V.quantity), 0);
+            return amt > 0 && q > 0
+              ? `${num(q)} 包，每包多 ${money(Math.round((amt / q) * 100) / 100)} 成本。不算進這張單的貨款；付運費時用「記帳 → 付款 → 其他付款／結清」記，不要記成支出（不然成本會算兩次）`
+              : "運費分開付時填這裡（例如 $3,000），會平均攤進每包地瓜的成本，不算進這張單的貨款";
+          })()}
+        >
+          <MoneyInput compact value={fr} placeholder="0" onChange={setFr} />
+        </Field>
         <Toggle
           checked={d}
           onChange={setD}
@@ -1170,12 +1219,148 @@ function SettleSheet({ target, supplier, onClose, onDone }) {
   );
 }
 
+function SettleAllSheet({ supplier, orders, adv, onClose, onDone }) {
+  let t = useStore();
+  let { saving, run } = useSaver();
+  let [picked, setPicked] = React.useState(() => new Set(orders.map((o) => o.id)));
+  let [useAdv, setUseAdv] = React.useState(adv > 0.5);
+  let [prices, setPrices] = React.useState({});
+  let [date, setDate] = React.useState(today_());
+  let [acct, setAcct] = React.useState("");
+  let rows = orders.map((o) => {
+    let total = o.raw.reduce((x, l) => x + Number(l.amount), 0);
+    let newTotal = o.raw.reduce((x, l) => {
+      let p = prices[l.id];
+      let price = p == null ? Number(l.unit_price) : parseMoney(p)?.amount ?? Number(l.unit_price);
+      return x + Number(l.quantity) * price;
+    }, 0);
+    return { ...o, owe: Math.round((o.remaining + newTotal - total) * 100) / 100 };
+  });
+  let sel = rows.filter((r) => picked.has(r.id));
+  let weOwe = sel.filter((r) => r.owe > 0).reduce((x, r) => x + r.owe, 0) + (useAdv ? adv : 0);
+  let theyOwe = sel.filter((r) => r.owe < 0).reduce((x, r) => x - r.owe, 0);
+  let net = Math.round((weOwe - theyOwe) * 100) / 100;
+  let name = supplier.name || "對方";
+  let changed = Object.entries(prices)
+    .map(([line_id, v]) => ({ line_id, unit_price: parseMoney(v)?.amount }))
+    .filter((x) => x.unit_price != null && sel.some((r) => r.raw.some((l) => l.id === x.line_id && Number(l.unit_price) !== x.unit_price)));
+  let toggle = (id) => {
+    let s2 = new Set(picked);
+    s2.has(id) ? s2.delete(id) : s2.add(id);
+    setPicked(s2);
+  };
+  let save = async () => {
+    if (
+      await run(
+        () =>
+          db.rpc("settle_supplier", {
+            p: {
+              supplier_id: supplier.id,
+              date,
+              account_id: Math.abs(net) >= 0.5 ? acct : null,
+              include_advance: useAdv,
+              order_ids: sel.map((r) => r.id),
+              prices: changed,
+            },
+          }),
+        "已對帳結清"
+      )
+    ) {
+      onDone();
+    }
+  };
+  let section = (title, list) =>
+    list.length > 0 && (
+      <>
+        <div className="mb-1 mt-3 text-sm font-bold text-muted">{title}</div>
+        {list.map((r) => (
+          <div key={r.id} className={cx("mb-2 rounded-xl border border-line p-2.5", !picked.has(r.id) && "opacity-50")}>
+            <label className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <input type="checkbox" className="h-5 w-5 accent-[var(--color-flesh)]" checked={picked.has(r.id)} onChange={() => toggle(r.id)} />
+                <b>{shortDate(r.date)}</b>
+                <span className="text-sm text-muted">{r.title}</span>
+              </span>
+              <b className={cx("tnum", r.owe < 0 ? "text-leaf" : "text-warn")}>{money(Math.abs(r.owe))}</b>
+            </label>
+            {picked.has(r.id) &&
+              r.raw
+                .filter((l) => t.item(l.item_id)?.track_inventory !== false || Number(l.unit_price))
+                .map((l) => (
+                  <div key={l.id} className="mt-1.5 grid grid-cols-[1fr_6.5rem] items-center gap-2 pl-7 text-sm">
+                    <span className="text-muted">
+                      {t.item(l.item_id)?.short_name ?? t.item(l.item_id)?.name} {num(Math.abs(Number(l.quantity)))} 包 ×
+                    </span>
+                    <MoneyInput
+                      compact
+                      value={prices[l.id] ?? String(Number(l.unit_price))}
+                      onChange={(v) => setPrices({ ...prices, [l.id]: v })}
+                    />
+                  </div>
+                ))}
+          </div>
+        ))}
+      </>
+    );
+  return (
+    <Sheet open onClose={onClose} title={`跟${name}對帳結清`}>
+      <p className="text-sm text-muted">勾選要一起結清的單。單價可以直接改（例如漲價忘了改），總數會馬上重算。</p>
+      {section(`我們欠${name}`, rows.filter((r) => r.owe > 0))}
+      {adv > 0.5 && (
+        <label className={cx("mb-2 flex items-center justify-between rounded-xl border border-line p-2.5", !useAdv && "opacity-50")}>
+          <span className="flex items-center gap-2">
+            <input type="checkbox" className="h-5 w-5 accent-[var(--color-flesh)]" checked={useAdv} onChange={() => setUseAdv(!useAdv)} />
+            <b>{name}代墊的錢</b>
+          </span>
+          <b className="tnum text-warn">{money(adv)}</b>
+        </label>
+      )}
+      {section(`${name}欠我們`, rows.filter((r) => r.owe < 0))}
+      <div className="tnum my-3 rounded-xl bg-sunk p-3 text-sm">
+        <div className="flex justify-between">
+          <span>我們欠{name}{useAdv && adv > 0.5 ? "（含代墊）" : ""}</span>
+          <span>{money(weOwe)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span>{name}欠我們</span>
+          <span>−{money(theyOwe)}</span>
+        </div>
+        <div className="mt-1.5 flex justify-between border-t border-line pt-1.5 text-lg font-bold">
+          <span>{Math.abs(net) < 0.5 ? "剛好互抵" : net < 0 ? `${name}要付我們` : `我們要付${name}`}</span>
+          <span className={net < 0 ? "text-leaf" : "text-warn"}>{money(Math.abs(net))}</span>
+        </div>
+      </div>
+      <Field label="日期">
+        <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} />
+      </Field>
+      {Math.abs(net) >= 0.5 && (
+        <Field label={net < 0 ? "錢收進哪個帳戶" : "從哪個帳戶付"}>
+          <AccountSelect value={acct} onChange={setAcct} />
+        </Field>
+      )}
+      <Btn
+        kind="primary"
+        className="mt-1 w-full"
+        disabled={saving || (sel.length === 0 && !(useAdv && adv > 0.5)) || (Math.abs(net) >= 0.5 && !acct)}
+        onClick={save}
+      >
+        {Math.abs(net) < 0.5 ? "確認互抵結清" : net < 0 ? `確認收到 ${money(-net)}` : `確認付了 ${money(net)}`}
+      </Btn>
+      <p className="mt-2 text-sm text-muted">
+        存檔後勾選的每一筆都會變成「✓ 已結清」，互抵的部分不會動到帳戶，帳戶只記實際收／付的 {money(Math.abs(net))}。
+        {changed.length > 0 && ` 改過的 ${changed.length} 個單價會一起存進進貨單。`}
+      </p>
+    </Sheet>
+  );
+}
+
 function SupplierDetail({ id }) {
   let t = useStore();
   let a = t.supplier(id);
   let [settle, setSettle] = React.useState(null);
   let n = useQuery(async () => {
-    let [l, pays, st] = await Promise.all([
+    let payerId = t.supplier(id)?.payer_id ?? null;
+    let [l, pays, st, adv] = await Promise.all([
       db.select("purchase_orders", {
         where: [isNull("deleted_at"), eq("supplier_id", id)],
         order: "order_date,created_at",
@@ -1187,6 +1372,7 @@ function SupplierDetail({ id }) {
       db.select("v_purchase_order_status", {
         where: [eq("supplier_id", id)],
       }),
+      payerId ? db.select("v_advance_balances", { where: [eq("payer_id", payerId)] }) : Promise.resolve([]),
     ]);
     let i = l.length
       ? await db.select("purchase_lines", {
@@ -1204,8 +1390,10 @@ function SupplierDetail({ id }) {
       pays,
       lines: i,
       st,
+      adv: adv[0] ? Math.max(0, Math.round((Number(adv[0].advanced) - Number(adv[0].repaid)) * 100) / 100) : 0,
     };
   }, [id]);
+  let [settleAll, setSettleAll] = React.useState(() => window.location.hash.includes("settle=1"));
   return (
     <Page title={`${a?.name ?? "供應商"} \u9010\u7B46\u660E\u7D30`} backTo="/purchases/suppliers">
       <QueryView q={n} loadingText="載入明細中…">
@@ -1220,6 +1408,7 @@ function SupplierDetail({ id }) {
               let remaining = st ? Math.round((Number(st.total) - Number(st.paid)) * 100) / 100 : r;
               return {
                 id: m.id,
+                raw: d,
                 remaining,
                 status: st?.status ?? (Math.abs(r) < 0.5 ? "paid" : r < 0 ? "receivable" : "unpaid"),
                 created: m.created_at,
@@ -1276,9 +1465,15 @@ function SupplierDetail({ id }) {
                     <b className={Math.abs(bal) > 0.5 ? "text-warn" : "text-leaf"}>{money(Math.abs(bal))}</b>
                   </div>
                 </div>
-                {bal > 0.5 && (
-                  <Btn kind="primary" className="mt-3 w-full" href="#/entry?type=payment&kind=supplier">
-                    付款給{a?.name}
+                {l.adv > 0.5 && (
+                  <div className="mt-3 flex justify-between rounded-xl bg-sunk px-3 py-2 text-sm">
+                    <span>{a?.name}先幫我們代墊（還沒還）</span>
+                    <b className="tnum text-warn">{money(l.adv)}</b>
+                  </div>
+                )}
+                {(o.some((m) => m.kind === "order" && m.status !== "paid" && Math.abs(m.remaining) >= 0.5) || l.adv > 0.5) && (
+                  <Btn kind="primary" className="mt-3 w-full" onClick={() => setSettleAll(true)}>
+                    🤝 對帳結清
                   </Btn>
                 )}
               </Card>
@@ -1342,8 +1537,21 @@ function SupplierDetail({ id }) {
                 </div>
               )}
               <p className="mt-2 px-1 text-sm text-muted">
-                最新的在最上面。+ 是進貨（欠款增加），− 是付款或轉出給對方（欠款減少）。每筆沒結清的可以按「結清」單獨付／收。點任何一筆可以打開修改。
+                最新的在最上面。+ 是進貨（欠款增加），− 是付款或轉出給對方（欠款減少）。要跟對方一次算清楚，按上面「對帳結清」；只結一筆，按那筆的「結清」。點任何一筆可以打開修改。
               </p>
+              {settleAll && (
+                <SettleAllSheet
+                  supplier={a ?? { id, name: "" }}
+                  orders={o.filter((m) => m.kind === "order" && m.status !== "paid" && Math.abs(m.remaining) >= 0.5)}
+                  adv={l.adv}
+                  onClose={() => setSettleAll(false)}
+                  onDone={() => {
+                    setSettleAll(false);
+                    n.reload();
+                    t.reload?.();
+                  }}
+                />
+              )}
               <SettleSheet target={settle} supplier={a ?? { id, name: "" }} onClose={() => setSettle(null)} onDone={() => { setSettle(null); n.reload(); }} />
             </>
           );
