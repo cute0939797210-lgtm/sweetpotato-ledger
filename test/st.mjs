@@ -1,0 +1,13 @@
+import { chromium } from '/home/claude/.npm-global/lib/node_modules/playwright/index.mjs';
+import { install } from './mock.mjs';
+import * as F from './fixtures.mjs';
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read','clipboard-write'] }); await install(ctx, []);
+const p = await ctx.newPage(); await p.clock.install({ time: new Date('2026-12-14T15:00:00+08:00') }); const errs=[]; p.on('pageerror', e=>errs.push(e.message));
+await p.goto('http://127.0.0.1:8091/'); await p.fill('input[type=email]', 'a@b.c'); await p.fill('input[type=password]', 'pw'); await p.click('button[type=submit]'); await p.waitForTimeout(2000);
+await p.evaluate(() => { delete Navigator.prototype.share; });
+await p.goto('http://127.0.0.1:8091/#/purchases/supplier/' + F.suppliers[2].id); await p.waitForTimeout(1500);
+await p.click('text=🤝 對帳結清'); await p.waitForTimeout(600);
+await p.click('text=傳對帳單給'); await p.waitForTimeout(500);
+console.log(await p.evaluate(() => navigator.clipboard.readText()));
+console.log(errs);
+await b.close();

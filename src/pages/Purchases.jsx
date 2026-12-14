@@ -1,4 +1,5 @@
 import * as React from "react";
+import { COUNT_DAYS_KEY, FREIGHT_KEY, PRESETS_KEY, saveSetting, settingOf } from "../lib/settings.js";
 import {
   Badge,
   Btn,
@@ -87,6 +88,7 @@ export function Purchases({ route }) {
           <span aria-hidden>›</span>
         </a>
       )}
+      {a === "orders" && <PresetChips />}
       {a === "orders" && <P1Component month={route.query.get("m") || monthStart(today_())} />}
       {a === "suppliers" && <SupplierBalances />}
       {a === "stock" && <A2Component />}
@@ -229,6 +231,24 @@ function PurchaseEdit({ id }) {
   return <PurchaseForm existing={t.data ?? null} />;
 }
 
+function PresetChips() {
+  let t = useStore();
+  let presets = settingOf(t, PRESETS_KEY, []);
+  if (!presets.length) return null;
+  return (
+    <div className="mb-4">
+      <div className="mb-1.5 text-sm font-bold text-muted">⭐ 常用進貨</div>
+      <div className="flex flex-wrap gap-2">
+        {presets.map((pr) => (
+          <a key={pr.id} href={`#/purchases/new?preset=${pr.id}`} className="inline-flex min-h-10 items-center rounded-full border border-line bg-surface px-3.5 font-bold active:bg-sunk">
+            ＋{pr.label}
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PurchaseForm({ existing }) {
   let t = useStore();
   let { saving, run } = useSaver();
@@ -238,10 +258,14 @@ function PurchaseForm({ existing }) {
     itemId,
     quantity: "",
     unitPrice: String(Number(t.item(itemId)?.default_price ?? 0)),
+    auto: true, // 單價還沒手動改過 → 會自動帶這個供應商上次的價格
     note: "",
   });
+  let presets = settingOf(t, PRESETS_KEY, []);
+  let presetId = !existing ? new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("preset") : null;
+  let preset0 = presets.find((x) => x.id === presetId);
   let [o, setO] = React.useState(existing?.o.order_date ?? today_());
-  let [b, setB] = React.useState(existing?.o.supplier_id ?? t.suppliers[0]?.id ?? "");
+  let [b, setB] = React.useState(existing?.o.supplier_id ?? preset0?.supplier_id ?? t.suppliers[0]?.id ?? "");
   let [d, setD] = React.useState(!!existing?.o.paid_account_id);
   let [y, setY] = React.useState(existing?.o.paid_account_id ?? t.acctByCode("POST")?.id ?? t.cashAccountId ?? "");
   let [v, setV] = React.useState(existing?.o.paid_fee ? String(Number(existing.o.paid_fee)) : "");
@@ -255,6 +279,8 @@ function PurchaseForm({ existing }) {
           extraCost: U.extra_cost != null ? Number(U.extra_cost) : null,
           note: U.note ?? "",
         }))
+      : preset0
+      ? preset0.lines.map((l) => ({ ...i(l.item_id), quantity: String(l.quantity) }))
       : s.filter((U) => U.track_inventory).map((U) => i(U.id))
   );
   let [k, setK] = React.useState(null);
@@ -263,6 +289,8 @@ function PurchaseForm({ existing }) {
     let tot = (existing?.lines ?? []).reduce((x, U) => x + (Number(U.extra_cost) || 0) * Math.max(0, Number(U.quantity)), 0);
     return tot > 0 ? String(Math.round(tot)) : "";
   });
+  let [frManual, setFrManual] = React.useState(!!existing);
+  let perPackDefault = Number(settingOf(t, FREIGHT_KEY, {})[b] ?? 0);
   // 這個供應商每個品項上次的單價
   let lastQ = useQuery(async () => {
     if (!b) return {};
@@ -283,6 +311,32 @@ function PurchaseForm({ existing }) {
     return map;
   }, [b]);
   let lastPrice = lastQ.data ?? {};
+  // 新進貨單：單價自動帶「這個供應商上次的價格」（沒手動改過的才帶）
+  React.useEffect(() => {
+    if (existing || !lastQ.data) return;
+    setG((L) => L.map((l) => (l.auto && lastQ.data[l.itemId] ? { ...l, unitPrice: String(lastQ.data[l.itemId].price) } : l)));
+  }, [lastQ.data]);
+  let packQtyNow = g.filter((V) => Number(V.quantity) > 0 && t.item(V.itemId)?.track_inventory).reduce((x, V) => x + Number(V.quantity), 0);
+  let frEff = !frManual && perPackDefault > 0 ? (packQtyNow > 0 ? String(Math.round(perPackDefault * packQtyNow * 100) / 100) : "") : fr;
+  let applyPreset = (pr) => {
+    setB(pr.supplier_id);
+    setG(pr.lines.map((l) => ({ ...i(l.item_id), quantity: String(l.quantity) })));
+  };
+  let savePreset = async () => {
+    let lines = g.filter((V) => Number(V.quantity)).map((V) => ({ item_id: V.itemId, quantity: Number(V.quantity) }));
+    if (!b || !lines.length) {
+      setK("先選供應商、填好包數，再存成常用。");
+      return;
+    }
+    let auto = `${t.supplier(b)?.name ?? ""} ${lines.map((l) => `${t.item(l.item_id)?.short_name ?? t.item(l.item_id)?.name ?? ""} ${num(l.quantity)} 包`).join("、")}`;
+    let label = window.prompt("常用進貨的名字", auto);
+    if (!label) return;
+    if (await run(() => saveSetting(PRESETS_KEY, [...presets, { id: Date.now().toString(36), label: label.trim(), supplier_id: b, lines }]), "已存成常用")) t.reload?.();
+  };
+  let removePreset = async (pr) => {
+    if (!(await confirm(`刪掉常用進貨「${pr.label}」？`))) return;
+    if (await run(() => saveSetting(PRESETS_KEY, presets.filter((x) => x.id !== pr.id)), "已刪除")) t.reload?.();
+  };
   let T = (U, W) =>
     setG((K) =>
       K.map((L, V) => {
@@ -316,7 +370,7 @@ function PurchaseForm({ existing }) {
       setK("手續費看不懂，請檢查。");
       return;
     }
-    let frAmt = fr.trim() ? parseMoney(fr)?.amount ?? null : 0;
+    let frAmt = String(frEff ?? "").trim() ? parseMoney(String(frEff))?.amount ?? null : 0;
     if (frAmt === null || frAmt < 0) {
       setK("運費看不懂，請檢查。");
       return;
@@ -364,6 +418,23 @@ function PurchaseForm({ existing }) {
           <span aria-hidden>🔁</span><span className="flex-1">轉給阿基／調貨／換大小</span><span aria-hidden>›</span>
         </a>
       )}
+      {!existing && presets.length > 0 && (
+        <div className="mb-3">
+          <div className="mb-1.5 text-sm font-bold text-muted">⭐ 常用進貨（按一下帶入）</div>
+          <div className="flex flex-wrap gap-2">
+            {presets.map((pr) => (
+              <span key={pr.id} className="inline-flex items-center overflow-hidden rounded-full border border-line bg-surface">
+                <button type="button" className="min-h-10 px-3.5 font-bold active:bg-sunk" onClick={() => applyPreset(pr)}>
+                  {pr.label}
+                </button>
+                <button type="button" aria-label={`刪掉 ${pr.label}`} className="min-h-10 border-l border-line px-2.5 text-muted" onClick={() => removePreset(pr)}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       <Card className="mb-4">
         <div className="grid grid-cols-2 gap-3">
           <Field label="日期">
@@ -395,7 +466,8 @@ function PurchaseForm({ existing }) {
                     let value = K.target.value;
                     T(W, {
                       itemId: value,
-                      unitPrice: String(Number(t.item(value)?.default_price ?? 0)),
+                      unitPrice: String(lastPrice[value]?.price ?? Number(t.item(value)?.default_price ?? 0)),
+                      auto: true,
                     });
                   }}
                 >
@@ -446,6 +518,7 @@ function PurchaseForm({ existing }) {
                   onChange={(unitPrice) =>
                     T(W, {
                       unitPrice,
+                      auto: false,
                     })
                   }
                 />
@@ -493,14 +566,24 @@ function PurchaseForm({ existing }) {
         <Field
           label="另外付的運費（選填）"
           hint={(() => {
-            let amt = parseMoney(fr)?.amount ?? 0;
+            let amt = parseMoney(String(frEff ?? ""))?.amount ?? 0;
             let q = g.filter((V) => Number(V.quantity) > 0 && t.item(V.itemId)?.track_inventory).reduce((x, V) => x + Number(V.quantity), 0);
             return amt > 0 && q > 0
               ? `${num(q)} 包，每包多 ${money(Math.round((amt / q) * 100) / 100)} 成本。不算進這張單的貨款；付運費時用「記帳 → 付款 → 其他付款／結清」記，不要記成支出（不然成本會算兩次）`
+              : perPackDefault > 0
+              ? `這個供應商預設每包運費 ${money(perPackDefault)}，填好包數會自動算`
               : "運費分開付時填這裡（例如 $3,000），會平均攤進每包地瓜的成本，不算進這張單的貨款";
           })()}
         >
-          <MoneyInput compact value={fr} placeholder="0" onChange={setFr} />
+          <MoneyInput
+            compact
+            value={frEff}
+            placeholder="0"
+            onChange={(v) => {
+              setFr(v);
+              setFrManual(true);
+            }}
+          />
         </Field>
         <Toggle
           checked={d}
@@ -537,6 +620,11 @@ function PurchaseForm({ existing }) {
           {saving ? "儲存中…" : "儲存進貨"}
         </Btn>
       </div>
+      {!existing && (
+        <button type="button" className="mt-3 w-full text-center text-sm font-bold text-muted underline" onClick={savePreset}>
+          ⭐ 把這張的供應商和包數存成「常用進貨」
+        </button>
+      )}
     </Page>
   );
 }
@@ -834,7 +922,7 @@ function A2Component() {
   let e = useStore();
   let { run } = useSaver();
   let a = useRemove();
-  let [n, setN] = React.useState(null);
+  let [n, setN] = React.useState(() => (window.location.hash.includes("count=1") ? "count" : null));
   let [s, setS] = React.useState(null);
   let o = useQuery(async () => {
     let [h, adj] = await Promise.all([
@@ -1017,8 +1105,20 @@ function A2Component() {
             }
           />
         </Field>
+        <p className="mb-3 text-sm text-muted">填倉庫實際數到的包數，下面會馬上算出跟系統差多少。沒數的留空白就好。</p>
         {(o.data?.inv ?? []).map((h) => (
-          <Field key={h.item_id} label={`${h.name}\uFF08\u7CFB\u7D71\uFF1A${num(h.on_hand)}\uFF09`}>
+          <Field
+            key={h.item_id}
+            label={`${h.name}\uFF08\u7CFB\u7D71\uFF1A${num(h.on_hand)}\uFF09`}
+            hint={(() => {
+              let v = b.values[h.item_id];
+              if (v === undefined || v === "" || isNaN(Number(v))) return undefined;
+              let diff = Math.round((Number(v) - Number(h.on_hand)) * 100) / 100;
+              if (diff === 0) return "✓ 跟系統一樣";
+              let price = Number(e.item(h.item_id)?.default_price ?? 0);
+              return `${diff > 0 ? "多" : "少"} ${num(Math.abs(diff))} 包${price ? `（約 ${money(Math.abs(diff) * price)}）` : ""}，存檔後會記一筆盤差`;
+            })()}
+          >
             <input
               className="field tnum text-lg"
               inputMode="decimal"
@@ -1039,6 +1139,19 @@ function A2Component() {
         <Btn kind="primary" big className="w-full" onClick={d}>
           儲存盤點
         </Btn>
+        <button
+          type="button"
+          className="mt-3 w-full text-center text-sm font-bold text-muted underline"
+          onClick={async () => {
+            let cur = Number(settingOf(e, COUNT_DAYS_KEY, 7)) || 7;
+            let v = window.prompt("幾天提醒盤點一次？", String(cur));
+            let days = Math.round(Number(v));
+            if (!v || !(days >= 1)) return;
+            if (await run(() => saveSetting(COUNT_DAYS_KEY, days), `改成每 ${days} 天提醒`)) e.reload?.();
+          }}
+        >
+          ⏰ 每 {Number(settingOf(e, COUNT_DAYS_KEY, 7)) || 7} 天提醒盤點一次（按這裡修改）
+        </button>
       </Sheet>
       <Sheet
         open={n === "adjust"}
@@ -1219,8 +1332,87 @@ function SettleSheet({ target, supplier, onClose, onDone }) {
   );
 }
 
-function SettleAllSheet({ supplier, orders, adv, onClose, onDone }) {
+function FreightDefault({ supplier }) {
   let t = useStore();
+  let { run } = useSaver();
+  let map = settingOf(t, FREIGHT_KEY, {});
+  let cur = Number(map[supplier.id] ?? 0);
+  let edit = async () => {
+    let v = window.prompt(`跟${supplier.name}進貨，每包預設另外付多少運費？（0 = 沒有）`, cur ? String(cur) : "");
+    if (v == null) return;
+    let n = Number(String(v).replace(/[^\d.]/g, "")) || 0;
+    let next = { ...map };
+    if (n > 0) next[supplier.id] = n;
+    else delete next[supplier.id];
+    if (await run(() => saveSetting(FREIGHT_KEY, next), "已更新預設運費")) t.reload?.();
+  };
+  return (
+    <button type="button" onClick={edit} className="mt-3 flex w-full items-center justify-between rounded-xl bg-sunk px-3 py-2 text-left text-sm">
+      <span>預設每包運費</span>
+      <b className="tnum">{cur ? `${money(cur)} ✏️` : "沒有 ✏️"}</b>
+    </button>
+  );
+}
+
+// 對帳單文字（傳 LINE 給對方核對）
+function statementText({ name, rows, picked, prices, adv, useAdv, advTx, net, t }) {
+  let price = (l) => {
+    let p = prices[l.id];
+    return p == null ? Number(l.unit_price) : parseMoney(p)?.amount ?? Number(l.unit_price);
+  };
+  let lineText = (r) =>
+    r.raw
+      .map((l) => {
+        let it = t.item(l.item_id);
+        let q = Math.abs(Number(l.quantity));
+        return `　${shortDate(r.date)} ${it?.short_name ?? it?.name ?? ""} ${num(q)}${it?.track_inventory === false ? "" : " 包"} × ${money(price(l))} = ${money(q * price(l))}`;
+      })
+      .join("\n");
+  let sel = rows.filter((r) => picked.has(r.id));
+  let owe = sel.filter((r) => r.owe > 0);
+  let due = sel.filter((r) => r.owe < 0);
+  let out = [`🍠 對帳單：${name}（${shortDate(today_())}）`];
+  if (owe.length) {
+    out.push("", `【我們欠${name}】`, ...owe.map(lineText), `　小計 ${money(owe.reduce((x, r) => x + r.owe, 0))}`);
+  }
+  if (useAdv && adv > 0.5) {
+    let left = adv;
+    let items = [];
+    for (let x of advTx) {
+      if (left < 0.5) break;
+      let amt = Math.min(Number(x.amount), left);
+      left -= amt;
+      items.push(`　${shortDate(x.txn_date)} ${x.description || t.cat?.(x.category_id)?.name || t.categories.find((c) => c.id === x.category_id)?.name || "代墊"} ${money(amt)}`);
+    }
+    out.push("", `【${name}代墊】`, ...items.reverse(), `　小計 ${money(adv)}`);
+  }
+  if (due.length) {
+    out.push("", `【${name}欠我們】`, ...due.map(lineText), `　小計 ${money(due.reduce((x, r) => x - r.owe, 0))}`);
+  }
+  out.push("", "━━━━━━━━", Math.abs(net) < 0.5 ? "剛好互抵，不用收付錢" : net < 0 ? `${name}要付我們 ${money(-net)}` : `我們要付${name} ${money(net)}`);
+  return out.join("\n");
+}
+
+async function shareText(text, toast) {
+  try {
+    if (navigator.share) {
+      await navigator.share({ text });
+      return;
+    }
+  } catch (e) {
+    if (e?.name === "AbortError") return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast?.("已複製對帳單，可以貼到 LINE");
+  } catch {
+    window.prompt("複製下面的對帳單：", text);
+  }
+}
+
+function SettleAllSheet({ supplier, orders, adv, advTx = [], onClose, onDone }) {
+  let t = useStore();
+  let { toast } = useFeedback();
   let { saving, run } = useSaver();
   let [picked, setPicked] = React.useState(() => new Set(orders.map((o) => o.id)));
   let [useAdv, setUseAdv] = React.useState(adv > 0.5);
@@ -1330,6 +1522,12 @@ function SettleAllSheet({ supplier, orders, adv, onClose, onDone }) {
           <span className={net < 0 ? "text-leaf" : "text-warn"}>{money(Math.abs(net))}</span>
         </div>
       </div>
+      <Btn
+        className="mb-3 w-full"
+        onClick={() => shareText(statementText({ name, rows, picked, prices, adv, useAdv, advTx, net, t }), toast)}
+      >
+        📤 傳對帳單給{name}核對
+      </Btn>
       <Field label="日期">
         <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
@@ -1360,6 +1558,7 @@ function SupplierDetail({ id }) {
   let [settle, setSettle] = React.useState(null);
   let n = useQuery(async () => {
     let payerId = t.supplier(id)?.payer_id ?? null;
+    let advTx = [];
     let [l, pays, st, adv] = await Promise.all([
       db.select("purchase_orders", {
         where: [isNull("deleted_at"), eq("supplier_id", id)],
@@ -1373,7 +1572,13 @@ function SupplierDetail({ id }) {
         where: [eq("supplier_id", id)],
       }),
       payerId ? db.select("v_advance_balances", { where: [eq("payer_id", payerId)] }) : Promise.resolve([]),
-    ]);
+      payerId
+        ? db.select("transactions", { where: [isNull("deleted_at"), eq("payer_id", payerId), eq("is_advance", true)], order: "txn_date.desc,created_at.desc", limit: 30 })
+        : Promise.resolve([]),
+    ]).then((r) => {
+      advTx = r[4];
+      return r.slice(0, 4);
+    });
     let i = l.length
       ? await db.select("purchase_lines", {
           where: [
@@ -1391,6 +1596,7 @@ function SupplierDetail({ id }) {
       lines: i,
       st,
       adv: adv[0] ? Math.max(0, Math.round((Number(adv[0].advanced) - Number(adv[0].repaid)) * 100) / 100) : 0,
+      advTx,
     };
   }, [id]);
   let [settleAll, setSettleAll] = React.useState(() => window.location.hash.includes("settle=1"));
@@ -1471,6 +1677,7 @@ function SupplierDetail({ id }) {
                     <b className="tnum text-warn">{money(l.adv)}</b>
                   </div>
                 )}
+                <FreightDefault supplier={a ?? { id, name: "" }} />
                 {(o.some((m) => m.kind === "order" && m.status !== "paid" && Math.abs(m.remaining) >= 0.5) || l.adv > 0.5) && (
                   <Btn kind="primary" className="mt-3 w-full" onClick={() => setSettleAll(true)}>
                     🤝 對帳結清
@@ -1544,6 +1751,7 @@ function SupplierDetail({ id }) {
                   supplier={a ?? { id, name: "" }}
                   orders={o.filter((m) => m.kind === "order" && m.status !== "paid" && Math.abs(m.remaining) >= 0.5)}
                   adv={l.adv}
+                  advTx={l.advTx}
                   onClose={() => setSettleAll(false)}
                   onDone={() => {
                     setSettleAll(false);

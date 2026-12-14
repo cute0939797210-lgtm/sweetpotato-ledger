@@ -85,3 +85,57 @@ export function BarList({ rows, tone = "profit" }) {
     </div>
   );
 }
+
+// 百分比直條圖（例如地瓜成本率），可畫一條警戒線
+export function PercentChart({ data, label, warnAt }) {
+  let [n, setN] = React.useState(null);
+  let max = Math.max(warnAt ?? 0, 10, ...data.map((d) => d.value ?? 0)) * 1.1;
+  let height = 140;
+  let width = 100 / Math.max(1, data.length);
+  let y = (v) => height - (v / max) * height;
+  return (
+    <figure aria-label={label} className="relative">
+      <svg viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" className="h-40 w-full overflow-visible">
+        <line x1="0" x2="100" y1={height} y2={height} stroke="var(--line)" strokeWidth="0.4" vectorEffect="non-scaling-stroke" />
+        {warnAt != null && (
+          <line x1="0" x2="100" y1={y(warnAt)} y2={y(warnAt)} stroke="var(--warn)" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+        )}
+        {data.map((d, r) =>
+          d.value == null ? null : (
+            <g key={d.key} onMouseEnter={() => setN(r)} onMouseLeave={() => setN(null)} onClick={() => setN(r)}>
+              <rect x={r * width} y={0} width={width} height={height} fill="transparent" />
+              <rect
+                x={r * width + width * 0.2}
+                y={y(d.value)}
+                width={width * 0.6}
+                height={height - y(d.value)}
+                rx="0.8"
+                fill={warnAt != null && d.value >= warnAt ? "var(--warn)" : "var(--c-cost)"}
+                opacity={n === null || n === r ? 1 : 0.45}
+              />
+            </g>
+          )
+        )}
+      </svg>
+      <div className="flex">
+        {data.map((d) => (
+          <span key={d.key} className="flex-1 text-center text-xs text-muted">
+            {d.label}
+          </span>
+        ))}
+      </div>
+      <div className="flex">
+        {data.map((d) => (
+          <span key={d.key} className="tnum flex-1 text-center text-[0.65rem] font-bold">
+            {d.value == null ? "" : `${Math.round(d.value)}%`}
+          </span>
+        ))}
+      </div>
+      {n !== null && data[n] && data[n].value != null && (
+        <div className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-3 py-1 text-sm font-bold text-bg">
+          {data[n].label}：{data[n].value.toFixed(1)}%{data[n].note ? `（${data[n].note}）` : ""}
+        </div>
+      )}
+    </figure>
+  );
+}

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { StallRanking } from "../components/StallRanking.jsx";
-import { BarList, ColumnChart } from "../components/charts.jsx";
+import { BarList, ColumnChart, PercentChart } from "../components/charts.jsx";
 import {
   Badge,
   Btn,
@@ -368,6 +368,91 @@ function MonthReport({ month }) {
   );
 }
 
+// 地瓜成本率 = 地瓜成本 ÷ 營業收入（看漲價影響哪個市場最多）
+function CostRatio({ year }) {
+  let t = useStore();
+  let q = useQuery(async () => {
+    let rows = await db.select("v_pnl_entries", {
+      where: [gte("entry_date", `${year}-01-01`), lte("entry_date", `${year}-12-31`)],
+    });
+    let m = {};
+    let mk = {};
+    for (let r of rows) {
+      let isRev = r.kind === "income" && Number(r.tier) === 1;
+      let isCost = r.category === "地瓜成本";
+      if (!isRev && !isCost) continue;
+      let mon = r.entry_date.slice(0, 7);
+      m[mon] ??= { rev: 0, cost: 0 };
+      m[mon][isRev ? "rev" : "cost"] += Number(r.amount);
+      if (r.market_id) {
+        mk[r.market_id] ??= {};
+        mk[r.market_id][mon] ??= { rev: 0, cost: 0 };
+        mk[r.market_id][mon][isRev ? "rev" : "cost"] += Number(r.amount);
+      }
+    }
+    return { m, mk };
+  }, [year]);
+  if (!q.data) return null;
+  let months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+  let ratio = (x) => (x && x.rev > 0 ? (x.cost / x.rev) * 100 : null);
+  let data = months.map((mon) => ({ key: mon, label: String(Number(mon.slice(5))), value: ratio(q.data.m[mon]), note: q.data.m[mon] ? `成本 ${money(q.data.m[mon].cost)}／收入 ${money(q.data.m[mon].rev)}` : "" }));
+  if (data.every((d) => d.value == null)) return null;
+  let sum = (o) => Object.values(o).reduce((a, x) => ({ rev: a.rev + x.rev, cost: a.cost + x.cost }), { rev: 0, cost: 0 });
+  let yearAll = sum(q.data.m);
+  let lastMon = [...months].reverse().find((mon) => q.data.m[mon]?.rev > 0);
+  let prevMon = lastMon ? months[months.indexOf(lastMon) - 1] : null;
+  let markets = Object.entries(q.data.mk)
+    .map(([id, mm]) => {
+      let all = sum(mm);
+      return {
+        id,
+        name: t.market(id)?.name ?? "（未指定）",
+        year: ratio(all),
+        last: ratio(mm[lastMon]),
+        prev: prevMon ? ratio(mm[prevMon]) : null,
+        rev: all.rev,
+      };
+    })
+    .filter((x) => x.rev > 0)
+    .sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+  let warnAt = Math.round(ratio(yearAll) * 1.15);
+  return (
+    <Section title="🍠 地瓜成本率（地瓜成本 ÷ 營業收入）">
+      <Card>
+        <PercentChart data={data} label="每月地瓜成本率" warnAt={warnAt} />
+        <p className="mt-2 text-sm text-muted">
+          全年平均 <b>{(ratio(yearAll) ?? 0).toFixed(1)}%</b>。紅色虛線是平均的 1.15 倍（{warnAt}%），超過代表地瓜太貴或賣太便宜，可以考慮調價或換大小。
+        </p>
+        {markets.length > 0 && (
+          <table className="tnum mt-3 w-full text-sm">
+            <thead>
+              <tr className="text-muted">
+                <th className="py-1 text-left font-normal">市場</th>
+                <th className="text-right font-normal">全年</th>
+                {prevMon && <th className="text-right font-normal">{Number(prevMon.slice(5))} 月</th>}
+                <th className="text-right font-normal">{lastMon ? `${Number(lastMon.slice(5))} 月` : ""}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {markets.map((x) => (
+                <tr key={x.id} className="border-t border-line">
+                  <td className="py-1.5">{x.name}</td>
+                  <td className="text-right font-bold">{x.year == null ? "—" : `${x.year.toFixed(1)}%`}</td>
+                  {prevMon && <td className="text-right">{x.prev == null ? "—" : `${x.prev.toFixed(1)}%`}</td>}
+                  <td className={cx("text-right", x.last != null && x.last >= warnAt && "font-bold text-warn")}>
+                    {x.last == null ? "—" : `${x.last.toFixed(1)}%`}
+                    {x.last != null && x.prev != null && Math.abs(x.last - x.prev) >= 1 ? (x.last > x.prev ? " ↑" : " ↓") : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </Section>
+  );
+}
+
 function YearReport({ year }) {
   let t = useStore();
   let { toast } = useFeedback();
@@ -458,6 +543,7 @@ function YearReport({ year }) {
   }
   return (
     <>
+      <CostRatio year={year} />
       <QueryView
         q={n}
         loadingText="載入年報中…"

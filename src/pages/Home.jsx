@@ -17,6 +17,7 @@ import {
   cx,
 } from "../components/ui.jsx";
 import { BACKUP_KEY } from "../lib/backup.js";
+import { dismissCheck, runChecks } from "../lib/checks.js";
 import {
   addDays,
   addMonths,
@@ -170,7 +171,9 @@ function Alerts() {
         : Promise.resolve([]),
     ]);
     let wh = await bh(s, e.catByCode("WAREHOUSE_RENT")?.id).catch(() => null);
+    let checks = await runChecks(e).catch(() => []);
     return {
+      checks,
       adv: i,
       sup: o,
       inv: c,
@@ -178,6 +181,7 @@ function Alerts() {
       wh,
     };
   }, [e.markets.length]);
+  let [, force] = React.useReducer((x) => x + 1, 0);
   if (!t.data) {
     return null;
   }
@@ -202,11 +206,11 @@ function Alerts() {
       )
     );
   t.data.sup
-    .filter((s) => s.purchased - s.paid > 0.5)
+    .filter((s) => Math.abs(s.purchased - s.paid) > 0.5)
     .forEach((s) =>
       a.push({
-        text: `${s.name} \u8CA8\u6B3E\u672A\u4ED8 ${money(s.purchased - s.paid)}`,
-        href: "#/purchases/suppliers",
+        text: s.purchased - s.paid > 0 ? `${s.name} 貨款未付 ${money(s.purchased - s.paid)}` : `${s.name}還欠我們 ${money(s.paid - s.purchased)}`,
+        href: `#/purchases/supplier/${s.supplier_id}`,
         tone: "flesh",
       })
     );
@@ -246,24 +250,44 @@ function Alerts() {
       tone: "warn",
     });
   }
-  if (a.length === 0) {
-    return null;
+  let checks = (t.data.checks ?? []).filter((c) => !c.hidden);
+  // 帳務檢查放前面（注意 > 待處理 > 生日假日）
+  let all = [...checks.filter((c) => c.tone === "warn"), ...a.filter((x) => x.tone === "warn"), ...checks.filter((c) => c.tone === "flesh"), ...a.filter((x) => x.tone !== "warn"), ...checks.filter((c) => c.tone === "info")];
+  if (all.length === 0) {
+    return (
+      <Section title="今天要做的事">
+        <p className="rounded-2xl bg-card px-4 py-3 text-muted">✓ 帳都檢查過了，沒有要處理的事。</p>
+      </Section>
+    );
   }
   return (
-    <Section title="提醒">
+    <Section title="今天要做的事" aside={<span className="text-sm text-muted">{all.length} 件</span>}>
       <List>
-        {a.map((s) => (
-          <a
-            key={s.text}
-            href={s.href}
-            className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0 active:bg-sunk"
-          >
-            <Badge tone={s.tone}>{s.tone === "warn" ? "注意" : "待處理"}</Badge>
-            <span className="flex-1">{s.text}</span>
-            <span className="text-muted" aria-hidden>
-              ›
-            </span>
-          </a>
+        {all.map((s) => (
+          <div key={s.key ?? s.text} className="flex items-center border-b border-line last:border-b-0">
+            <a href={s.href} className="flex flex-1 items-center gap-3 px-4 py-3 active:bg-sunk">
+              {s.tone === "info" ? null : <Badge tone={s.tone}>{s.tone === "warn" ? "注意" : "待處理"}</Badge>}
+              <span className="flex-1">{s.text}</span>
+              <span className="text-muted" aria-hidden>
+                ›
+              </span>
+            </a>
+            {s.key && (
+              <button
+                type="button"
+                aria-label="不用再提醒"
+                title="不用再提醒"
+                className="min-h-12 px-3 text-muted"
+                onClick={() => {
+                  dismissCheck(s.key);
+                  s.hidden = true;
+                  force();
+                }}
+              >
+                ×
+              </button>
+            )}
+          </div>
         ))}
       </List>
     </Section>
