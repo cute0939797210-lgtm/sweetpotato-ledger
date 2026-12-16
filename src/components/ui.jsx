@@ -21,7 +21,7 @@ export function Page({ title, backTo, actions, children, wide }) {
             ‹
           </button>
         )}
-        <h1 className="flex-1 text-[1.4rem] font-bold leading-tight">{title}</h1>
+        <h1 className="flex-1 text-[1.55rem] font-extrabold leading-tight tracking-tight">{title}</h1>
         {actions}
       </header>
       {children}

@@ -520,7 +520,7 @@ export function Home() {
       <header className="mb-4">
         <p className="text-muted">{dateLabel(t)}</p>
         <div className="flex items-center gap-2">
-          <h1 className="text-[1.6rem] font-bold">
+          <h1 className="text-[1.75rem] font-extrabold tracking-tight">
             {p ? "今天休息" : u ? `\u4ECA\u5929\u5728 ${u}` : "今天還沒排市場"}
           </h1>
         </div>
@@ -530,7 +530,7 @@ export function Home() {
           </p>
         )}
       </header>
-      <Card className="mb-4">
+      <section className="hero mb-4 rounded-[1.75rem] p-4 pb-5 shadow-[0_10px_30px_-12px_rgb(74_29_51/0.55)]">
         <Segmented
           value={a}
           onChange={c}
@@ -576,7 +576,7 @@ export function Home() {
                   </span>
                 )}
               </div>
-              <div className={cx("tnum text-[2.75rem] font-bold leading-none", m.data.opProfit < 0 && "text-warn")}>
+              <div className={cx("figure mt-1 text-[3.25rem] leading-none", m.data.opProfit < 0 ? "text-warn" : "hero-figure")}>
                 {money(m.data.opProfit)}
               </div>
               <div className="tnum mt-2 flex gap-5 text-[0.95rem]">
@@ -598,8 +598,8 @@ export function Home() {
             </div>
           )
         )}
-      </Card>
-      <Btn kind="primary" big className="mb-3 w-full" href="#/daily">
+      </section>
+      <Btn kind="primary" big className="press mb-3 w-full" href="#/daily">
         今天記帳（收攤後一次記完）
       </Btn>
       <div className="mb-6 grid grid-cols-4 gap-2">
@@ -628,9 +628,9 @@ export function Home() {
           <a
             key={g.label}
             href={g.href}
-            className="flex min-h-12 items-center justify-center gap-1 rounded-2xl bg-card font-bold active:bg-sunk"
+            className="press flex min-h-14 flex-col items-center justify-center rounded-2xl bg-card text-[0.95rem] font-bold active:bg-sunk"
           >
-            <span className={cx("text-xl leading-none", g.c)} aria-hidden>
+            <span className={cx("text-[1.35rem] font-extrabold leading-none", g.c)} aria-hidden>
               ＋
             </span>
             <span>{g.label}</span>

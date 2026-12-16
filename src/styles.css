@@ -22,7 +22,8 @@
   --color-c-rent: var(--c-rent);
   --color-c-other: var(--c-other);
   --color-c-profit: var(--c-profit);
-  --font-sans: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+  /* 數字、英文用 Manrope（等寬數字、圓潤像烤地瓜）；中文一律用繁體字型 */
+  --font-sans: "Manrope", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
 }
 
 /* 下面這段是從線上 app.css 還原：預設配色、深色、外觀（清爽白綠／溫暖奶茶／深色夜市）、表單、列印 */
@@ -54,6 +55,9 @@
   --c-rent: #a6466c;
   --c-other: #9b8fa3;
   --c-profit: #2f8a5f;
+  /* 首頁大卡：烤到焦糖的地瓜皮 */
+  --hero-bg: #4a1d33;
+  --hero-bg2: #5e2741;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -85,10 +89,14 @@
     --c-rent: #c76a92;
     --c-other: #6b6271;
     --c-profit: #3f9d70;
+    --hero-bg: #3a1528;
+    --hero-bg2: #4a1d33;
     color-scheme: dark;
   }
 }
 :root[data-theme=fresh] {
+  --hero-bg: #1d4a35;
+  --hero-bg2: #245a41;
   --bg: #f4f7f5;
   --card: #ffffff;
   --sunk: #e9efeb;
@@ -110,6 +118,8 @@
   color-scheme: light;
 }
 :root[data-theme=milk] {
+  --hero-bg: #5a3517;
+  --hero-bg2: #6b411d;
   --bg: #f6efe4;
   --card: #fffcf7;
   --sunk: #eee3d3;
@@ -131,6 +141,8 @@
   color-scheme: light;
 }
 :root[data-theme=night] {
+  --hero-bg: #2b1626;
+  --hero-bg2: #3a1d33;
   --bg: #121015;
   --card: #1f1c24;
   --sunk: #2a2630;
@@ -176,6 +188,37 @@ body {
 }
 .tnum {
   font-variant-numeric: tabular-nums;
+}
+/* 金額大數字：粗、字距收緊 */
+.figure {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+/* 首頁大卡：深色地瓜皮底、金黃地瓜肉的數字；裡面的元件沿用同一套顏色變數 */
+.hero {
+  background: var(--hero-bg);
+  background-image: radial-gradient(120% 90% at 100% 0%, var(--hero-bg2) 0%, transparent 60%);
+  --ink: #fbeef4;
+  --muted: #d8b9c8;
+  --line: rgb(255 255 255 / 0.16);
+  --sunk: rgb(255 255 255 / 0.1);
+  --card: rgb(255 255 255 / 0.18);
+  --leaf: #9be3bd;
+  --skin: #f7b2cc;
+  --warn: #ffb08c;
+  --flesh-ink: #ffcf87;
+  color: var(--ink);
+}
+.hero .hero-figure {
+  color: var(--flesh);
+}
+/* 按下去的回饋：輕輕縮一下 */
+.press {
+  transition: transform 120ms ease;
+}
+.press:active {
+  transform: scale(0.97);
 }
 input,
 select,

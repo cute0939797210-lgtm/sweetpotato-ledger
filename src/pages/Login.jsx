@@ -122,7 +122,7 @@ export function LoginForm({ onDone }) {
       });
       onDone();
     } catch {
-      setO("連不上這個資料庫，請確認網址和 key 是否正確、網路是否正常。");
+      setO("連不上這個資料庫，請確認網址和連線金鑰是否正確、網路是否正常。");
     } finally {
       setS(false);
     }

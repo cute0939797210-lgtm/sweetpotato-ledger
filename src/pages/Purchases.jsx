@@ -1713,20 +1713,37 @@ function SupplierDetail({ id }) {
           return (
             <>
               <Card className="mb-4">
-                <div className="tnum grid grid-cols-3 gap-2 text-center">
-                  <div>
-                    <div className="text-sm text-muted">進貨</div>
-                    <b>{money(c)}</b>
-                  </div>
-                  <div>
-                    <div className="text-sm text-muted">已付</div>
-                    <b>{money(b)}</b>
-                  </div>
-                  <div>
-                    <div className="text-sm text-muted">{bal < -0.5 ? "對方欠我們" : "還欠"}</div>
-                    <b className={Math.abs(bal) > 0.5 ? "text-warn" : "text-leaf"}>{money(Math.abs(bal))}</b>
-                  </div>
-                </div>
+                {(() => {
+                  // 用每張單「還沒結清」的金額來看，比總進貨／總付款好懂
+                  let open = o.filter((m) => m.kind === "order" && m.status !== "paid" && Math.abs(m.remaining) >= 0.5);
+                  let weOwe = open.filter((m) => m.remaining > 0).reduce((x, m) => x + m.remaining, 0) + (l.adv > 0.5 ? l.adv : 0);
+                  let theyOwe = open.filter((m) => m.remaining < 0).reduce((x, m) => x - m.remaining, 0);
+                  let net = Math.round((weOwe - theyOwe) * 100) / 100;
+                  return (
+                    <>
+                      <div className="text-sm text-muted">
+                        {Math.abs(net) < 0.5 ? (open.length ? "兩邊剛好互抵" : "全部結清") : net < 0 ? `${a?.name ?? "對方"}要付我們` : `我們要付${a?.name ?? "對方"}`}
+                      </div>
+                      <div className={cx("figure text-[2.25rem] leading-tight", Math.abs(net) < 0.5 ? "text-leaf" : net < 0 ? "text-leaf" : "text-warn")}>
+                        {Math.abs(net) < 0.5 && !open.length ? "✓ $0" : money(Math.abs(net))}
+                      </div>
+                      {(weOwe > 0.5 || theyOwe > 0.5) && (
+                        <div className="tnum mt-1 flex flex-wrap gap-x-4 text-sm text-muted">
+                          <span>
+                            我們欠 <b className="text-ink">{money(weOwe)}</b>
+                          </span>
+                          <span>
+                            {a?.name ?? "對方"}欠 <b className="text-ink">{money(theyOwe)}</b>
+                          </span>
+                          <span>還沒結清 {open.length} 筆</span>
+                        </div>
+                      )}
+                      <div className="mt-1 text-xs text-muted">
+                        累計進貨 {money(c)}・累計付款 {money(b)}
+                      </div>
+                    </>
+                  );
+                })()}
                 {l.adv > 0.5 && (
                   <div className="mt-3 flex justify-between rounded-xl bg-sunk px-3 py-2 text-sm">
                     <span>{a?.name}先幫我們代墊（還沒還）</span>

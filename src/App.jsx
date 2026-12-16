@@ -114,7 +114,7 @@ function BottomNav({ active }) {
       aria-label="主選單"
       className="safe-bottom fixed inset-x-0 bottom-0 z-40 print:hidden border-t border-line bg-card/95 backdrop-blur md:inset-y-0 md:left-0 md:right-auto md:w-56 md:border-r md:border-t-0 md:pt-6"
     >
-      <div className="hidden px-6 pb-6 text-xl font-bold md:block">🍠 地瓜營運</div>
+      <div className="hidden px-6 pb-6 text-xl font-extrabold tracking-tight md:block">🍠 地瓜營運</div>
       <ul className="mx-auto flex max-w-lg md:max-w-none md:flex-col md:gap-1 md:px-3">
         {NAV_ITEMS.map((t) => {
           // 手機：個人、設定收進「更多」
@@ -125,10 +125,16 @@ function BottomNav({ active }) {
                 href={t.href}
                 aria-current={a ? "page" : undefined}
                 className={cx(
-                  "flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs font-bold md:min-h-12 md:flex-row md:justify-start md:gap-3 md:rounded-xl md:px-3 md:text-base",
+                  "group flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-bold md:min-h-12 md:flex-row md:justify-start md:gap-3 md:rounded-xl md:px-3 md:text-base",
                   a ? "text-flesh-ink md:bg-flesh-soft" : "text-muted"
                 )}
               >
+                <span
+                  className={cx(
+                    "flex h-8 w-14 items-center justify-center rounded-full transition-colors md:h-auto md:w-auto md:bg-transparent",
+                    a ? "bg-flesh-soft" : "group-active:bg-sunk"
+                  )}
+                >
                 <svg
                   viewBox="0 0 24 24"
                   width="24"
@@ -142,6 +148,7 @@ function BottomNav({ active }) {
                 >
                   <path d={t.icon} />
                 </svg>
+                </span>
                 {t.label}
               </a>
             </li>
