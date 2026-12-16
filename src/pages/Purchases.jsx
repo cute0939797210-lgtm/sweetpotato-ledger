@@ -384,7 +384,8 @@ function PurchaseForm({ existing }) {
       id: existing?.o.id ?? null,
       order_date: o,
       supplier_id: b,
-      paid_account_id: d ? y : null,
+      // 合計是負的（轉出、對方要付我們）不能用「已經付清」，要到供應商頁「收款結清」收進帳戶
+      paid_account_id: d && $ >= 0 ? y : null,
       paid_fee,
       note: u || null,
       lines: U.map((V) => ({
@@ -592,18 +593,33 @@ function PurchaseForm({ existing }) {
             }}
           />
         </Field>
-        <Toggle
-          checked={d}
-          onChange={setD}
-          label="已經付清"
-          hint={d ? "會自動記一筆付款" : "會記在供應商帳款，之後再付"}
-        />
-        {d && (
+        {$ < 0 ? (
+          <div className="mb-4 rounded-xl bg-sunk p-3 text-sm">
+            {existing?.o.paid_account_id ? (
+              <b className="mb-1 block text-warn">
+                這張之前勾了「已經付清」（{t.acct(existing.o.paid_account_id)?.name ?? ""}），但這是對方要付我們的錢，錢不會進帳戶。按「儲存進貨」會把它改回「還沒收」。
+              </b>
+            ) : null}
+            這張合計是負的，是<b>{t.supplier(b)?.name ?? "對方"}要付我們</b>的錢。收到錢時，到
+            <a className="mx-1 font-bold text-flesh-ink underline" href={`#/purchases/supplier/${b}`}>
+              供應商帳款
+            </a>
+            按這筆的「收款結清」或「🤝 對帳結清」，選錢收進哪個帳戶（例如郵局）。
+          </div>
+        ) : (
+          <Toggle
+            checked={d}
+            onChange={setD}
+            label="已經付清"
+            hint={d ? "會自動記一筆付款" : "會記在供應商帳款，之後再付"}
+          />
+        )}
+        {d && $ >= 0 && (
           <Field label="從哪個帳戶付">
             <AccountSelect value={y} onChange={setY} />
           </Field>
         )}
-        {d && (
+        {d && $ >= 0 && (
           <Field label="手續費（選填）" hint="例如郵局轉帳 12 元；會從同一個帳戶另外扣一筆手續費（不算進生意支出）">
             <MoneyInput compact value={v} placeholder="0" onChange={setV} />
           </Field>
