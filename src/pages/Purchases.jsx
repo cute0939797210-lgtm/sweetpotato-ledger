@@ -662,14 +662,14 @@ function PurchaseForm({ existing }) {
 export const SWAP_NOTE = "大小調換";
 export const OUT_NOTE = "轉出";
 export const LEND_NOTE = "調貨";
-const FEE_ITEMS = { freight: "運費", fee: "手續費" };
+// 運費：一律算在進貨單的「另外付的運費」（攤進每包成本），這裡只記誰要還誰，不算損益
+const FEE_ITEMS = { freight: "運費（已算進每包成本）", fee: "手續費" };
 async function feeItemId(store, key) {
   const name = FEE_ITEMS[key];
   const found = store.items.find((x) => x.name === name && !x.track_inventory);
   if (found) return found.id;
-  // 運費算進地瓜成本（報表「地瓜成本」）；手續費只影響供應商帳款
-  const catId = key === "freight" ? store.categories.find((c) => c.code === "SWEET_POTATO_COST")?.id ?? null : null;
-  const rows = await db.insert("items", { name, short_name: name, unit: "筆", default_price: 0, track_inventory: false, is_active: false, sort_order: 90, expense_category_id: catId });
+  // 都只影響供應商帳款，不算損益（運費的成本在進貨單「另外付的運費」攤進每包）
+  const rows = await db.insert("items", { name, short_name: key === "freight" ? "運費" : name, unit: "筆", default_price: 0, track_inventory: false, is_active: false, sort_order: 90, expense_category_id: null });
   if (Array.isArray(rows) && rows[0]?.id) return rows[0].id;
   const again = await db.select("items", { where: [eq("name", name), isNull("deleted_at")], limit: 1 });
   return again[0]?.id;
@@ -827,7 +827,7 @@ function SwapForm({ route }) {
               {mode === "out" && <Field label="手續費（選填）"><MoneyInput compact value={fee} placeholder="0" onChange={setFee} /></Field>}
             </div>
             {amt(freight) > 0 && (
-              <Field label="運費是誰付的" hint={freightBy === "them" ? `${supName}先幫我們付，算我們的地瓜成本，會從${supName}要付的錢扣掉` : `我們先付，${supName}要還我們`}>
+              <Field label="運費是誰付的" hint={`${freightBy === "them" ? `${supName}先幫我們付，會從${supName}要付的錢扣掉` : `我們先付，${supName}要還我們`}。運費成本請在三峽那張進貨單的「另外付的運費」填，這裡只記誰要還誰`}>
                 <Segmented
                   value={freightBy}
                   onChange={setFreightBy}
