@@ -1625,6 +1625,22 @@ function SupplierDetail({ id }) {
   }, [id]);
   let [settleAll, setSettleAll] = React.useState(() => window.location.hash.includes("settle=1"));
   let [viewPhoto, setViewPhoto] = React.useState(null);
+  let { run: runUndo } = useSaver();
+  let { confirm: confirmUndo } = useFeedback();
+  // 取消結清：把指定給這張單的付款／收款刪掉（帳戶的錢會跟著退回），這張單回到「還沒結清」
+  let undoSettle = async (m) => {
+    // 進貨單上勾「已經付清」自動產生的付款（source = purchase）要在進貨單裡關掉，不在這裡刪
+    let linked = (n.data?.pays ?? []).filter((x) => x.purchase_order_id === m.id && x.source !== "purchase");
+    if (!linked.length) return;
+    let lines = linked
+      .map((x) => `・${shortDate(x.txn_date)} ${x.payment_kind === "supplier_refund" ? "收" : "付"} ${money(x.amount)}（${x.account_id ? t.acct(x.account_id)?.name ?? "" : "抵扣"}）`)
+      .join("\n");
+    if (!(await confirmUndo(`取消 ${shortDate(m.date)} 這筆的結清？\n會刪掉下面這些收付款，帳戶金額會跟著改回去：\n${lines}\n\n刪掉後帳戶明細就不會再有這幾筆，要重新按「結清」或「對帳結清」。`))) return;
+    if (await runUndo(() => Promise.all(linked.map((x) => db.softDelete("transactions", x.id))), "已取消結清")) {
+      n.reload();
+      t.reload?.();
+    }
+  };
   let [onlyOpen, setOnlyOpen] = React.useState(() => {
     try {
       return localStorage.getItem("supplier_only_open") === "1";
@@ -1770,6 +1786,18 @@ function SupplierDetail({ id }) {
                               <Badge tone="leaf">✓ 已結清</Badge>
                             </span>
                           )}
+                          {m.kind === "order" && l.pays.some((x) => x.purchase_order_id === m.id && x.source !== "purchase") && (
+                            <button
+                              type="button"
+                              className="ml-2 align-middle text-sm font-bold text-muted underline"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                undoSettle(m);
+                              }}
+                            >
+                              ↩ 取消結清
+                            </button>
+                          )}
                         </span>
                         <span className={`font-bold ${m.amount < 0 ? "text-leaf" : ""}`}>
                           {m.amount < 0 ? "−" : "+"}
@@ -1808,7 +1836,7 @@ function SupplierDetail({ id }) {
                 </div>
               )}
               <p className="mt-2 px-1 text-sm text-muted">
-                最新的在最上面。+ 是進貨（欠款增加），− 是付款或轉出給對方（欠款減少）。要跟對方一次算清楚，按上面「對帳結清」；只結一筆，按那筆的「結清」。點任何一筆可以打開修改。
+                最新的在最上面。+ 是進貨（欠款增加），− 是付款或轉出給對方（欠款減少）。要跟對方一次算清楚，按上面「對帳結清」；只結一筆，按那筆的「結清」。結錯了按「↩ 取消結清」重來。點任何一筆（包括付款、收款）都可以打開修改帳戶、金額或刪除。
               </p>
               <PhotoView src={viewPhoto} onClose={() => setViewPhoto(null)} />
               {settleAll && (
