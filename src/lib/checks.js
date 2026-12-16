@@ -2,7 +2,7 @@ import { birthdaysOf, birthdaysOn } from "./birthdays.js";
 import { addDays, money, num, shortDate, today_, weekday } from "./format.js";
 import { TW_HOLIDAYS } from "./holidays.js";
 import { isWagePayer } from "./models.js";
-import { COUNT_DAYS_KEY, settingOf } from "./settings.js";
+import { COUNT_DAYS_KEY, LAST_COUNT_KEY, settingOf } from "./settings.js";
 import { db, eq, gte, inList, isNull } from "./supabase.js";
 
 // 帳務自動檢查：回傳 [{ key, text, href, tone: "warn" | "flesh" | "info" }]
@@ -48,7 +48,9 @@ export async function runChecks(store) {
 
   // 2. 盤點提醒
   const every = Number(settingOf(store, COUNT_DAYS_KEY, 7)) || 7;
-  const last = lastCount[0]?.adj_date ?? null;
+  const a1 = lastCount[0]?.adj_date ?? null;
+  const a2 = settingOf(store, LAST_COUNT_KEY, null);
+  const last = [a1, a2].filter(Boolean).sort().at(-1) ?? null;
   const gap = last ? daysBetween(last, today) : null;
   if (gap === null || gap >= every) {
     out.push({

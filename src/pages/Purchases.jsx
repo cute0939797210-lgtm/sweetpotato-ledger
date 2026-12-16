@@ -1,6 +1,6 @@
 import * as React from "react";
 import { PhotoAttach, PhotoView, isPhoto } from "../components/PhotoAttach.jsx";
-import { COUNT_DAYS_KEY, FREIGHT_KEY, PRESETS_KEY, saveSetting, settingOf } from "../lib/settings.js";
+import { COUNT_DAYS_KEY, FREIGHT_KEY, LAST_COUNT_KEY, PRESETS_KEY, saveSetting, settingOf } from "../lib/settings.js";
 import {
   Badge,
   Btn,
@@ -994,13 +994,20 @@ function A2Component() {
         unit_cost: Number(_[g]) || 0,
       }))
       .filter((p) => p.quantity !== 0);
-    if (u.length === 0) {
+    if (v.length === 0) {
       setN(null);
       return;
     }
-    if (await run(() => db.insert("inventory_adjustments", u), "已更新庫存")) {
+    // 跟系統一樣也算盤點過（記下日期，首頁才不會一直提醒）
+    let ok = await run(async () => {
+      if (u.length) await db.insert("inventory_adjustments", u);
+      await saveSetting(LAST_COUNT_KEY, b.date);
+      return true;
+    }, u.length ? "已更新庫存" : "盤點完成，跟系統一樣 ✓");
+    if (ok) {
       setN(null);
       o.reload();
+      e.reload?.();
     }
   }
   async function r() {

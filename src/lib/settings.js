@@ -18,3 +18,5 @@ export const FREIGHT_KEY = "supplier_freight_per_pack";
 export const PRESETS_KEY = "purchase_presets";
 // 幾天提醒盤點一次
 export const COUNT_DAYS_KEY = "stock_count_every_days";
+// 最近一次盤點的日期（跟系統一樣、沒有盤差也會記）
+export const LAST_COUNT_KEY = "stock_last_count_date";
