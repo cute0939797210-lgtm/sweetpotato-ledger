@@ -351,16 +351,20 @@ async function ensureInterestCategory(s) {
     if (!c.is_active) await db.update("categories", { is_active: true }, [eq("id", c.id)]);
     return c.id;
   }
-  let [row] = await db.insert("categories", {
-    code: INTEREST_CODE,
-    name: "利息收入",
-    kind: "income",
-    tier: 0,
-    report_group: null,
-    sort_order: 20,
-    show_in_daily: false,
-  });
-  return row?.id;
+  let base = { name: "利息收入", kind: "income", tier: 0, sort_order: 20 };
+  let rows;
+  try {
+    rows = await db.insert("categories", { ...base, code: INTEREST_CODE });
+  } catch (e) {
+    rows = await db.insert("categories", base); // 有些資料庫不讓一般分類設代碼
+  }
+  let id = (Array.isArray(rows) ? rows[0] : rows)?.id;
+  if (!id) {
+    let [r] = await db.select("categories", { where: [eq("name", "利息收入"), eq("kind", "income")], limit: 1 });
+    id = r?.id;
+  }
+  if (!id) throw new Error("建立「利息收入」分類失敗");
+  return id;
 }
 
 function InterestSheet({ open, onClose, account, presetAmount, onSaved }) {

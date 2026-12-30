@@ -100,7 +100,7 @@ function friendlyError(e, t) {
   if (t.code === "PGRST202" || t.code === "42P01" || t.code === "42883") {
     return "資料庫還沒有建立完成，請確認已執行安裝 SQL。";
   }
-  return "儲存失敗，請再試一次。";
+  return `儲存失敗（${[t.code, a].filter(Boolean).join(" ") || e}）`;
 }
 
 let session = (() => {

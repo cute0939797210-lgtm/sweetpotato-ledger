@@ -474,7 +474,8 @@ export function useSaver() {
         toast(i, "ok");
         return true;
       } catch (error) {
-        toast(error instanceof DbError ? error.friendly : "儲存失敗，請再試一次。", "error");
+        console.error(error);
+        toast(error instanceof DbError ? error.friendly : `儲存失敗（${error?.message ?? error}）`, "error");
         return false;
       } finally {
         nRef.current = false;
