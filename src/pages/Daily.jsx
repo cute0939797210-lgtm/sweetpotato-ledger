@@ -12,6 +12,7 @@ import {
   MoneyInput,
   Section,
   Segmented,
+  Sheet,
   Toggle,
   cx,
   parseMoney,
@@ -25,7 +26,7 @@ import { dayBundle, suggestMarkets } from "../lib/queries.js";
 import { fh, nextMonthRentDue } from "../lib/rentDue.js";
 import { navigate } from "../lib/router.js";
 import { useQuery, useStore } from "../lib/store.jsx";
-import { db, eq, inList, isNull } from "../lib/supabase.js";
+import { db, eq, gte, inList, isNull, lt, lte } from "../lib/supabase.js";
 
 const neq = (e, t) => [e, `neq.${t}`];
 
@@ -62,6 +63,7 @@ const ha = (e) => {
 
 export function Daily({ route }) {
   let t = route.query.get("d") || today_();
+  let [score, setScore] = React.useState(null);
   let a = useQuery(async () => {
     let [n, suggestions, prices] = await Promise.all([
       dayBundle(t),
@@ -141,14 +143,16 @@ export function Daily({ route }) {
             loose={a.data.loose}
             focus={route.query.get("focus")}
             onSaved={a.reload}
+            onScore={setScore}
           />
         )
       )}
+      <ScoreCard data={score} onClose={() => setScore(null)} />
     </div>
   );
 }
 
-function DailyForm({ dayStr, bd, counts, txns, suggestions, prices, stock, loose, focus, onSaved }) {
+function DailyForm({ dayStr, bd, counts, txns, suggestions, prices, stock, loose, focus, onSaved, onScore }) {
   let m = useStore();
   let { saving, run } = useSaver();
   let { confirm, toast } = useFeedback();
@@ -429,6 +433,33 @@ function DailyForm({ dayStr, bd, counts, txns, suggestions, prices, stock, loose
   let mu =
     Yh + lo.filter((N) => N.type === "income" && du(N) === 0).reduce((acc, item) => acc + Number(item.amount), 0);
   let xm = jh - Qh - Vh - Gs + Xs - Vs;
+  let packsCooked = V.reduce((a, it) => a + (Number(E.counts[it.id]?.cooked) || 0), 0);
+  let stepDone = {
+    income: jh + Yh > 0,
+    rent: E.status !== "open" || !E.marketId || xa(E.rent) > 0 || E.prepaid,
+    counts: Object.values(E.counts ?? {}).some((c) => Number(c?.cooked) > 0 || Number(c?.carried) > 0),
+    misc: Qh > 0,
+  };
+  let stepTitle = (n, label, key) => (
+    <span className="flex items-center gap-2 text-[1.05rem] text-ink">
+      <span
+        aria-hidden
+        className={cx(
+          "grid h-7 w-7 place-items-center rounded-full text-sm font-extrabold",
+          stepDone[key] ? "bg-leaf text-white" : "bg-flesh text-on-flesh"
+        )}
+      >
+        {stepDone[key] ? "✓" : n}
+      </span>
+      {label}
+    </span>
+  );
+  let stepSum = (v, extra) => (
+    <span className="tnum text-base font-bold text-ink">
+      {extra}
+      {v}
+    </span>
+  );
   let Kh = [
     E.rent,
     ...Object.values(E.lines),
@@ -567,6 +598,19 @@ function DailyForm({ dayStr, bd, counts, txns, suggestions, prices, stock, loose
       setIt(false);
       setOe(false);
       setFe(true);
+      if (E.status === "open" && E.marketId && jh > 0) {
+        onScore?.({
+          day: dayStr,
+          marketId: E.marketId,
+          weather: E.weather,
+          net: xm,
+          income: jh + Xs,
+          potato: Gs,
+          packs: packsCooked,
+          rent: Vh,
+          misc: Qh + Vs,
+        });
+      }
       onSaved();
       await Jh();
     }
@@ -861,7 +905,7 @@ ${N.name} ${Z} \u6708\u7684\u79DF\u91D1\u9084\u6C92\u9810\u4ED8\uFF1A${money(O.a
             />
           </Card>
         </Section>
-        <Section title="收入" id="income">
+        <Section title={stepTitle(1, "收入", "income")} aside={jh > 0 ? stepSum(money(jh)) : null} id="income">
           <Card>
             {T.map((N) => {
               if (N.code === "SALES") {
@@ -891,7 +935,11 @@ ${N.name} ${Z} \u6708\u7684\u79DF\u91D1\u9084\u6C92\u9810\u4ED8\uFF1A${money(O.a
             })}
           </Card>
         </Section>
-        <Section title="攤位租金" id="rent">
+        <Section
+          title={stepTitle(2, "攤位租金", "rent")}
+          aside={E.prepaid ? <span className="text-sm text-muted">已預付</span> : Vh > 0 ? stepSum(`−${money(Vh)}`) : null}
+          id="rent"
+        >
           <Card>
             <MoneyInput
               value={E.rent}
@@ -923,7 +971,11 @@ ${N.name} ${Z} \u6708\u7684\u79DF\u91D1\u9084\u6C92\u9810\u4ED8\uFF1A${money(O.a
             )}
           </Card>
         </Section>
-        <Section title="地瓜數量（包）" id="counts">
+        <Section
+          title={stepTitle(3, "地瓜數量（包）", "counts")}
+          aside={packsCooked > 0 ? stepSum(`${num(packsCooked)} 包・−${money(Gs)}`) : null}
+          id="counts"
+        >
           <Card>
             <div
               className={cx("mb-2 grid gap-1 px-0.5 text-center text-[0.8rem] font-bold leading-tight text-muted", ou)}
@@ -1044,7 +1096,7 @@ ${N.name} ${Z} \u6708\u7684\u79DF\u91D1\u9084\u6C92\u9810\u4ED8\uFF1A${money(O.a
             </p>
           </Card>
         </Section>
-        <Section title="營業雜支" id="misc">
+        <Section title={stepTitle(4, "營業雜支", "misc")} aside={Qh > 0 ? stepSum(`−${money(Qh)}`) : null} id="misc">
           <Card className="grid grid-cols-2 gap-x-3 gap-y-1">
             {$.map((N) => {
               let O = SALARY_CODES.includes(N.code ?? "");
@@ -1374,8 +1426,11 @@ ${N.name} ${Z} \u6708\u7684\u79DF\u91D1\u9084\u6C92\u9810\u4ED8\uFF1A${money(O.a
       <div className="safe-bottom fixed inset-x-0 bottom-16 z-30 border-t border-line bg-card/95 backdrop-blur md:bottom-0 md:left-56">
         <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">
           <div className="flex-1">
-            <div className="text-sm text-muted">今日營業淨利（試算）</div>
-            <div className={cx("tnum text-2xl font-bold", xm < 0 && "text-warn")}>{money(xm)}</div>
+            <div className="text-sm text-muted">
+              {dayStr === today_() ? "今日" : ""}營業淨利（試算）
+              {jh > 0 && <span className="tnum ml-1">收 {money(jh + Xs)}・支 {money(jh + Xs - xm)}</span>}
+            </div>
+            <div className={cx("figure text-[2rem] leading-tight", xm < 0 ? "text-warn" : "text-leaf")}>{money(xm)}</div>
             {(Gs > 0 || Xs > 0 || Vs > 0 || mu > 0) && (
               <div className="text-xs text-muted">
                 {[
@@ -1411,5 +1466,112 @@ ${N.name} ${Z} \u6708\u7684\u79DF\u91D1\u9084\u6C92\u9810\u4ED8\uFF1A${money(O.a
         </div>
       </div>
     </>
+  );
+}
+
+// 收攤成績卡：儲存後跳出來，跟這個市場平常比
+function ScoreCard({ data, onClose }) {
+  let m = useStore();
+  let q = useQuery(async () => {
+    if (!data) return null;
+    let [hist, month] = await Promise.all([
+      db
+        .select("v_daily_summary", {
+          where: [eq("market_id", data.marketId), lt("day", data.day), gte("day", addDays(data.day, -180))],
+          order: "day.desc",
+        })
+        .catch(() => []),
+      db
+        .select("v_daily_summary", { where: [gte("day", `${data.day.slice(0, 7)}-01`), lte("day", data.day)] })
+        .catch(() => []),
+    ]);
+    return { hist: hist.filter((d) => d.status === "open"), month: month.filter((d) => d.status === "open" && d.market_id) };
+  }, [data?.day, data?.marketId, data?.net]);
+  if (!data) return null;
+  let mk = m.market(data.marketId)?.name ?? "";
+  let h = q.data?.hist ?? [];
+  let pf = (d) => Number(d.income) - Number(d.op_expense);
+  let avg = h.length ? h.reduce((a, d) => a + pf(d), 0) / h.length : null;
+  let last = h[0];
+  let mon = q.data?.month ?? [];
+  let monNet = mon.reduce((a, d) => a + pf(d), 0);
+  let diff = avg === null ? null : data.net - avg;
+  let ratio = data.income > 0 && data.potato > 0 ? (data.potato / data.income) * 100 : null;
+  let rows = [
+    ["收入", data.income, "+"],
+    [`地瓜成本${data.packs ? `（${num(data.packs)} 包）` : ""}`, data.potato, "−"],
+    ["攤位租金", data.rent, "−"],
+    ["營業雜支", data.misc, "−"],
+  ].filter((r) => r[1] > 0);
+  return (
+    <Sheet open onClose={onClose} title="🍠 收攤成績">
+      <section className="hero mb-4 rounded-3xl p-5">
+        <div className="text-sm text-muted">
+          {dateLabel(data.day).replace(/^\d+ 年 /, "")}・{mk}
+          {data.weather ? `・${data.weather}` : ""}
+        </div>
+        <div className="mt-1 text-muted">營業淨利</div>
+        <div className={cx("figure text-[3rem] leading-none", data.net < 0 ? "text-warn" : "hero-figure")}>{money(data.net)}</div>
+        {diff !== null && (
+          <div className="mt-2 font-bold">
+            {Math.abs(diff) < 50 ? "跟平常差不多" : diff > 0 ? `比在${mk}平常多賺 ${money(diff)} ↑` : `比在${mk}平常少 ${money(-diff)} ↓`}
+          </div>
+        )}
+        <div className="mt-3 space-y-1 border-t border-white/15 pt-3 text-sm">
+          {rows.map(([l, v, sign]) => (
+            <div key={l} className="flex justify-between">
+              <span className="text-muted">{l}</span>
+              <span className="tnum">
+                {sign}
+                {money(v)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+      <div className="mb-4 grid grid-cols-2 gap-2">
+        {avg !== null && (
+          <div className="rounded-2xl bg-card p-3">
+            <div className="text-sm text-muted">在{mk}平均（{h.length} 天）</div>
+            <div className="tnum text-lg font-bold">{money(avg)}</div>
+          </div>
+        )}
+        {last && (
+          <div className="rounded-2xl bg-card p-3">
+            <div className="text-sm text-muted">上次來 {last.day.slice(5).replace("-", "/")}</div>
+            <div className="tnum text-lg font-bold">{money(pf(last))}</div>
+          </div>
+        )}
+        {ratio !== null && (
+          <div className="rounded-2xl bg-card p-3">
+            <div className="text-sm text-muted">地瓜成本率</div>
+            <div className="tnum text-lg font-bold">{ratio.toFixed(1)}%</div>
+          </div>
+        )}
+        {mon.length > 0 && (
+          <div className="rounded-2xl bg-card p-3">
+            <div className="text-sm text-muted">
+              {Number(data.day.slice(5, 7))} 月累計（{mon.length} 天）
+            </div>
+            <div className="tnum text-lg font-bold">{money(monNet)}</div>
+          </div>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Btn big onClick={onClose}>
+          留在這頁
+        </Btn>
+        <Btn
+          kind="primary"
+          big
+          onClick={() => {
+            onClose();
+            navigate("/");
+          }}
+        >
+          完成，回首頁
+        </Btn>
+      </div>
+    </Sheet>
   );
 }

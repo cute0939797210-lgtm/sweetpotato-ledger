@@ -228,6 +228,7 @@ export const eq = (e, t) => [e, `eq.${t}`];
 
 export const gte = (e, t) => [e, `gte.${t}`];
 
+export const lt = (e, t) => [e, `lt.${t}`];
 export const lte = (e, t) => [e, `lte.${t}`];
 
 export const gt = (e, t) => [e, `gt.${t}`];

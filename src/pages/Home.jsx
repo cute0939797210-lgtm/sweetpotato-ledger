@@ -182,7 +182,7 @@ function Alerts() {
     };
   }, [e.markets.length]);
   let [, force] = React.useReducer((x) => x + 1, 0);
-  let [showAll, setShowAll] = React.useState(false);
+  let [open, setOpen] = React.useState({});
   if (!t.data) {
     return null;
   }
@@ -252,60 +252,107 @@ function Alerts() {
     });
   }
   let checks = (t.data.checks ?? []).filter((c) => !c.hidden);
-  // 帳務檢查放前面（注意 > 待處理 > 生日假日）
-  let all = [...checks.filter((c) => c.tone === "warn"), ...a.filter((x) => x.tone === "warn"), ...checks.filter((c) => c.tone === "flesh"), ...a.filter((x) => x.tone !== "warn"), ...checks.filter((c) => c.tone === "info")];
-  if (all.length === 0) {
+  // 每一件事的主題：月底對帳清單已經有的，月底那幾天就不重複列
+  const TOPIC = { old: "supplier", adv: "advance", recon: "recon" };
+  checks.forEach((c) => (c.topic ??= TOPIC[String(c.key ?? "").split(":")[0]]));
+  a.forEach((x) => {
+    if (x.topic) return;
+    if (x.href?.startsWith("#/purchases/supplier/")) x.topic = "supplier";
+    else if (x.href === "#/accounts/advances") x.topic = "advance";
+    else if (x.href === "#/personal") x.topic = "wage";
+    else if (x.href === "#/settings/backup") x.topic = "backup";
+    else if (/租金還沒預付/.test(x.text)) x.topic = "rent";
+  });
+  let me = monthEndActive(today_());
+  let covered = new Set(me ? ["supplier", "advance", "wage", "rent", "backup", "recon"] : []);
+  let pool = [...checks, ...a].filter((x) => !covered.has(x.topic));
+  let groups = [
+    { id: "now", title: "現在處理", dot: "bg-warn", items: pool.filter((x) => x.tone === "warn") },
+    { id: "soon", title: "這幾天處理", dot: "bg-flesh", items: pool.filter((x) => x.tone === "flesh") },
+    { id: "fyi", title: "順手看看", dot: "bg-leaf", items: pool.filter((x) => x.tone !== "warn" && x.tone !== "flesh") },
+  ].filter((g) => g.items.length);
+  let total = groups.reduce((n, g) => n + g.items.length, 0);
+  if (total === 0) {
     return (
       <Section title="今天要做的事">
         <p className="rounded-2xl bg-card px-4 py-3 text-muted">✓ 帳都檢查過了，沒有要處理的事。</p>
       </Section>
     );
   }
+  let dismiss = (x) => {
+    dismissCheck(x.key);
+    x.hidden = true;
+    force();
+  };
   return (
-    <Section title="今天要做的事" aside={<span className="text-sm text-muted">{all.length} 件</span>}>
-      <List>
-        {(showAll ? all : all.slice(0, 3)).map((s) => (
-          <div key={s.key ?? s.text} className="flex items-center border-b border-line last:border-b-0">
-            <a href={s.href} className="flex flex-1 items-center gap-3 px-4 py-3 active:bg-sunk">
-              {s.tone === "info" ? null : <Badge tone={s.tone}>{s.tone === "warn" ? "注意" : "待處理"}</Badge>}
-              <span className="flex-1">{s.text}</span>
-              <span className="text-muted" aria-hidden>
-                ›
-              </span>
-            </a>
-            {s.key && (
+    <Section title="今天要做的事" aside={<span className="text-sm text-muted">{total} 件</span>}>
+      <div className="overflow-hidden rounded-2xl bg-card">
+        {groups.map((g, gi) => {
+          let limit = g.id === "now" ? 5 : g.id === "soon" ? 2 : 0;
+          let isOpen = open[g.id] ?? false;
+          let shown = isOpen ? g.items : g.items.slice(0, limit);
+          let rest = g.items.length - shown.length;
+          return (
+            <div key={g.id} className={cx(gi > 0 && "border-t-[6px] border-bg")}>
               <button
                 type="button"
-                aria-label="不用再提醒"
-                title="不用再提醒"
-                className="min-h-12 px-3 text-muted"
-                onClick={() => {
-                  dismissCheck(s.key);
-                  s.hidden = true;
-                  force();
-                }}
+                className="flex w-full items-center gap-2 px-4 pb-1 pt-3 text-left text-sm font-bold text-muted"
+                onClick={() => setOpen({ ...open, [g.id]: !isOpen })}
+                aria-expanded={isOpen}
               >
-                ×
+                <span aria-hidden className={cx("h-2.5 w-2.5 rounded-full", g.dot)} />
+                <span className="flex-1">{g.title}</span>
+                <span className="tnum">{g.items.length}</span>
               </button>
-            )}
-          </div>
-        ))}
-        {all.length > 3 && (
-          <button type="button" className="min-h-12 w-full text-center font-bold text-flesh-ink active:bg-sunk" onClick={() => setShowAll(!showAll)}>
-            {showAll ? "收起來" : `還有 ${all.length - 3} 件 ›`}
-          </button>
-        )}
-      </List>
+              {shown.map((x) => (
+                <div key={x.key ?? x.text} className="flex items-center border-b border-line last:border-b-0">
+                  <a href={x.href} className="flex min-h-12 flex-1 items-center gap-3 py-2.5 pl-8 pr-2 active:bg-sunk">
+                    <span className="flex-1">{x.text}</span>
+                    <span className="text-muted" aria-hidden>
+                      ›
+                    </span>
+                  </a>
+                  {x.key && (
+                    <button type="button" aria-label="不用再提醒" title="不用再提醒" className="min-h-12 px-3 text-muted" onClick={() => dismiss(x)}>
+                      ×
+                    </button>
+                  )}
+                </div>
+              ))}
+              {rest > 0 && (
+                <button
+                  type="button"
+                  className="flex min-h-11 w-full items-center gap-2 pb-2 pl-8 pr-4 text-left text-sm active:bg-sunk"
+                  onClick={() => setOpen({ ...open, [g.id]: true })}
+                >
+                  <span className="line-clamp-1 flex-1 text-muted">
+                    {limit === 0 ? g.items.map((x) => x.text.replace(/^[^\p{L}\d]+/u, "")).join("・") : `還有 ${rest} 件`}
+                  </span>
+                  <span className="shrink-0 font-bold text-flesh-ink">展開 ›</span>
+                </button>
+              )}
+              {isOpen && g.items.length > limit && (
+                <button type="button" className="min-h-10 w-full pb-2 text-center text-sm font-bold text-muted" onClick={() => setOpen({ ...open, [g.id]: false })}>
+                  收起來 ▲
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </Section>
   );
 }
 
+export const monthEndActive = (n) => Number(n.slice(8)) <= 3 || inLastDays(n, 5);
+
 function MonthEndCheck() {
   let e = useStore();
   let [t, setT] = React.useState(false);
+  let [exp, setExp] = React.useState(false);
   let n = today_();
   let l = Number(n.slice(8)) <= 3;
-  let s = l || inLastDays(n, 5);
+  let s = monthEndActive(n);
   let i = l ? addMonths(monthStart(n), -1) : monthStart(n);
   let o = monthEnd(i);
   let c = addDays(o, -6);
@@ -418,12 +465,35 @@ function MonthEndCheck() {
     );
   }
   let f = t ? u : g;
+  let mon = Number(i.slice(5, 7));
+  if (!exp) {
+    return (
+      <button
+        type="button"
+        onClick={() => setExp(true)}
+        className="press mb-6 block w-full rounded-2xl bg-card px-4 py-3 text-left"
+        aria-expanded="false"
+      >
+        <span className="flex items-center gap-2">
+          <span className="flex-1 font-bold">📒 {mon} 月月底對帳</span>
+          <span className="tnum text-sm font-bold text-muted">
+            {length}/{u.length}
+          </span>
+          <span className="text-sm font-bold text-flesh-ink">打開 ›</span>
+        </span>
+        <span className="mt-2 block h-2 overflow-hidden rounded-full bg-sunk">
+          <span className="block h-full rounded-full bg-leaf" style={{ width: `${(length / u.length) * 100}%` }} />
+        </span>
+        <span className="mt-2 line-clamp-1 text-sm text-muted">還差：{g.map((k) => k.text.split("（")[0].split("：")[0]).join("、")}</span>
+      </button>
+    );
+  }
   return (
     <Section
-      title={`${Number(i.slice(5, 7))} \u6708\u6708\u5E95\u5C0D\u5E33`}
-      aside=<span className={cx("tnum text-sm font-bold", length === u.length ? "text-leaf" : "text-muted")}>
-        {length}/{u.length} 完成
-      </span>
+      title={`📒 ${mon} 月月底對帳`}
+      aside=<button type="button" className="text-sm font-bold text-flesh-ink" onClick={() => setExp(false)}>
+        {length}/{u.length} 完成・收起 ▲
+      </button>
     >
       <List>
         {f.map((k) => (
@@ -436,7 +506,7 @@ function MonthEndCheck() {
               aria-label={k.ok ? "完成" : "還沒做"}
               className={cx(
                 "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-bold",
-                k.ok ? "bg-leaf text-white" : "border-2 border-line text-transparent"
+                k.ok ? "bg-leaf text-white" : "border-2 border-flesh text-transparent"
               )}
             >
               ✓
@@ -453,7 +523,7 @@ function MonthEndCheck() {
             onClick={() => setT(!t)}
             className="flex min-h-11 w-full items-center justify-center text-sm font-bold text-flesh-ink active:bg-sunk"
           >
-            {t ? "只看還沒做的 ▲" : `\u5DF2\u5B8C\u6210 ${length} \u9805 \u25BC`}
+            {t ? "只看還沒做的 ▲" : `已完成 ${length} 項 ▼`}
           </button>
         )}
       </List>
