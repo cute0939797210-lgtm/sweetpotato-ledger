@@ -1,0 +1,15 @@
+import { chromium } from '/home/claude/.npm-global/lib/node_modules/playwright/index.mjs';
+import { install } from './mock.mjs';
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const log = []; await install(ctx, log);
+const p = await ctx.newPage();
+await p.goto('http://127.0.0.1:8091/'); await p.fill('input[type=email]', 'a@b.c'); await p.fill('input[type=password]', 'pw'); await p.click('button[type=submit]'); await p.waitForTimeout(2500);
+await p.goto('http://127.0.0.1:8091/#/transactions?m=2026-11-01&type=all&cat=&s='); await p.waitForTimeout(1500);
+await p.click('button:has-text("勾選修改")'); await p.waitForTimeout(300);
+const r = p.locator('[role=checkbox]:not([aria-disabled])').first();
+console.log(await r.evaluate(e=>e.outerHTML.slice(0,600)));
+await r.click(); await p.waitForTimeout(400);
+console.log(await r.evaluate(e=>e.outerHTML.slice(0,400)));
+const bar = p.locator('text=已選').first(); console.log(await bar.count(), await bar.evaluate(e=>{let x=e.closest('.fixed');let s=getComputedStyle(x);return [x.getBoundingClientRect().top,s.position, s.bottom]}).catch(e=>e.message));
+let anc = await bar.evaluate(e=>{let out=[];let n=e;while(n){let s=getComputedStyle(n);if(s.transform!=='none'||s.filter!=='none'||s.contain!=='none')out.push(n.tagName+'.'+n.className+':'+s.transform);n=n.parentElement;}return out});
+console.log(anc);
+await b.close();

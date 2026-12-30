@@ -72,7 +72,10 @@ function txnMeta(e, t) {
   return [TYPE_LABELS[e.type], a, l, n].filter(Boolean).join("・");
 }
 
-export function TxnList({ txns, showDate = true }) {
+// 可以批次修改的：手動記的、匯入的（不是每日記帳、進貨單、自動手續費）
+export const canBatch = (t) => !["purchase", "fee", "daily"].includes(t.source) && !(t.source === "import" && t.daily_slot) && !t.fee_parent_id;
+
+export function TxnList({ txns, showDate = true, selected, onToggle }) {
   let a = useStore();
   return (
     <List>
@@ -91,9 +94,29 @@ export function TxnList({ txns, showDate = true }) {
         return (
           <a
             key={n.id}
-            href={i}
-            className="flex items-start gap-3 border-b border-line px-4 py-3 last:border-b-0 active:bg-sunk"
+            href={selected ? undefined : i}
+            role={selected ? "checkbox" : undefined}
+            aria-checked={selected ? selected.has(n.id) : undefined}
+            aria-disabled={selected && !canBatch(n) ? true : undefined}
+            onClick={selected ? (ev) => { ev.preventDefault(); if (canBatch(n)) onToggle?.(n); } : undefined}
+            className={cx(
+              "flex items-start gap-3 border-b border-line px-4 py-3 last:border-b-0 active:bg-sunk",
+              selected && "cursor-pointer select-none",
+              selected && !canBatch(n) && "opacity-45",
+              selected?.has(n.id) && "bg-flesh-soft"
+            )}
           >
+            {selected && (
+              <span
+                aria-hidden
+                className={cx(
+                  "mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 text-sm font-bold",
+                  selected.has(n.id) ? "border-flesh bg-flesh text-on-flesh" : "border-ink/35"
+                )}
+              >
+                {selected.has(n.id) ? "✓" : canBatch(n) ? "" : "–"}
+              </span>
+            )}
             {showDate && <span className="tnum w-11 shrink-0 pt-0.5 text-sm text-muted">{shortDate(n.txn_date)}</span>}
             <span className="min-w-0 flex-1">
               <span className="line-clamp-1 break-all">
@@ -106,9 +129,11 @@ export function TxnList({ txns, showDate = true }) {
               {l > 0 ? "+" : l < 0 ? "−" : ""}
               {money(n.amount)}
             </span>
-            <span className="shrink-0 pt-0.5 text-muted" aria-hidden>
-              ›
-            </span>
+            {!selected && (
+              <span className="shrink-0 pt-0.5 text-muted" aria-hidden>
+                ›
+              </span>
+            )}
           </a>
         );
       })}

@@ -17,12 +17,13 @@ import {
   useFeedback,
   useSaver,
 } from "../components/ui.jsx";
-import { addMonths, money, monthEnd, monthLabel, monthStart, shortDate, today_ } from "../lib/format.js";
+import { addDays, addMonths, money, monthEnd, monthLabel, monthStart, shortDate, today_ } from "../lib/format.js";
 import { ACCOUNT_KIND_LABELS, isOwe, isWagePayer } from "../lib/models.js";
 import { navigate } from "../lib/router.js";
 import { useQuery, useStore } from "../lib/store.jsx";
 import { db, eq, gte, isNull, lte } from "../lib/supabase.js";
 import { Rh1Component } from "./Reports.jsx";
+import { daysSince, lastReconciled } from "../lib/reconcile.js";
 
 export function Accounts({ route }) {
   let t = route.parts[1];
@@ -468,6 +469,72 @@ function InterestSheet({ open, onClose, account, presetAmount, onSaved }) {
   );
 }
 
+// 對帳對不上：從上次對帳到現在的明細裡，找可能的原因
+function DiffHints({ account, diff }) {
+  let s = useStore();
+  let lastR = lastReconciled(account);
+  let since = lastR ?? addDays(today_(), -60);
+  let q = useQuery(
+    () =>
+      db.select("v_account_ledger", {
+        where: [eq("account_id", account.id), gte("txn_date", since)],
+        order: "txn_date.asc",
+        limit: 2000,
+      }),
+    [account.id, since]
+  );
+  let rows = q.data ?? [];
+  let abs = Math.abs(diff);
+  let near = (a, b) => Math.abs(a - b) < 0.5;
+  let hints = [];
+  let label = (r) => `${shortDate(r.txn_date)} ${r.label || r.note || ""} ${money(Math.abs(Number(r.delta)))}`;
+  for (let r of rows) {
+    let d = Number(r.delta);
+    if (near(Math.abs(d), abs)) {
+      // 存摺多（diff>0）→ 系統多扣了一筆；存摺少 → 系統多加了一筆
+      if ((diff > 0 && d < 0) || (diff < 0 && d > 0)) hints.push({ link: true, id: r.txn_id, text: `${label(r)}：可能記了兩次，或其實沒有${d < 0 ? "扣款" : "入帳"}` });
+    } else if (near(Math.abs(d) * 2, abs) && ((diff > 0 && d < 0) || (diff < 0 && d > 0))) {
+      hints.push({ link: true, id: r.txn_id, text: `${label(r)}：方向可能記反了（${d < 0 ? "存入記成支出" : "支出記成存入"}）` });
+    }
+  }
+  // 同一天同金額記兩筆
+  let seen = new Map();
+  for (let r of rows) {
+    let k = `${r.txn_date}|${r.delta}`;
+    if (seen.has(k) && !hints.some((h) => h.id === r.txn_id)) hints.push({ link: true, id: r.txn_id, text: `${label(r)}：同一天有兩筆一樣的金額，確認是不是重複` });
+    seen.set(k, r);
+  }
+  // 固定支出還沒記
+  if (diff < 0) {
+    for (let rc of s.recurring ?? []) {
+      if (rc.account_id !== account.id || !rc.is_active) continue;
+      let amt = Number(rc.amount) + Number(rc.fee ?? 0);
+      if (near(amt, abs) || near(Number(rc.amount), abs)) hints.push({ id: `rc${rc.id}`, text: `可能還沒記：${rc.name} ${money(amt)}` });
+    }
+    if (abs <= 30) hints.push({ id: "fee", text: `差 ${money(abs)}，常見是轉帳／跨行手續費沒記，可以按上面「支出／手續費」補記` });
+  } else if (abs <= 30 && account.kind !== "cash") {
+    hints.push({ id: "int", text: `差 ${money(abs)}，金額不大，可能是利息` });
+  }
+  return (
+    <div className="mt-3 rounded-xl bg-sunk p-3 text-sm">
+      <div className="mb-1 font-bold">可能的原因（{lastR ? `從 ${shortDate(since)} 上次對帳之後找` : `還沒對過帳，找最近 60 天`}）</div>
+      {q.loading ? (
+        <p className="text-muted">找找看…</p>
+      ) : hints.length ? (
+        <ul className="space-y-1">
+          {hints.slice(0, 6).map((h) => (
+            <li key={h.id}>
+              {h.link ? <a className="underline" href={`#/entry/${h.id}`}>・{h.text}</a> : "・" + h.text}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted">找不到剛好 {money(abs)} 的那一筆，可能是好幾筆加起來。可以對照存摺，從 {shortDate(since)} 往後一筆一筆看下面的明細。</p>
+      )}
+    </div>
+  );
+}
+
 function AccountLedger({ id, month }) {
   let a = useStore();
   let n = a.acct(id);
@@ -622,7 +689,18 @@ function AccountLedger({ id, month }) {
                 </div>
               </Card>
               <Card className="mb-4">
-                <div className="mb-2 font-bold">{r ? "點現金（盤點）" : "對存摺"}</div>
+                <div className="mb-2 flex items-baseline justify-between">
+                  <span className="font-bold">{r ? "點現金（盤點）" : "對存摺"}</span>
+                  {(() => {
+                    let last = lastReconciled(n);
+                    let g = daysSince(last, today_());
+                    return (
+                      <span className={cx("text-sm", g === null || g >= (r ? 14 : 30) ? "font-bold text-flesh-ink" : "text-muted")}>
+                        {last ? `上次 ${shortDate(last)}（${g} 天前）` : "還沒對過"}
+                      </span>
+                    );
+                  })()}
+                </div>
                 <div className="flex items-center gap-2">
                   <MoneyInput
                     compact
@@ -641,6 +719,7 @@ function AccountLedger({ id, month }) {
                         )}\uFF0C\u53EF\u80FD\u6709\u6F0F\u8A18\u6216\u591A\u8A18\uFF0C\u53EF\u4EE5\u5148\u6AA2\u67E5\u4E0B\u9762\u7684\u660E\u7D30`}
                   </p>
                 )}
+                {M !== null && k && Math.abs(M) >= 0.5 && n && <DiffHints account={n} diff={M} />}
                 {M !== null && Math.abs(M) < 0.5 && (
                   <Btn kind="primary" className="mt-3 w-full" onClick={() => h(f)}>
                     記下：今天{r ? "盤點" : "對存摺"}正確

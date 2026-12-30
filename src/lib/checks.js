@@ -2,6 +2,7 @@ import { birthdaysOf, birthdaysOn } from "./birthdays.js";
 import { addDays, money, num, shortDate, today_, weekday } from "./format.js";
 import { TW_HOLIDAYS } from "./holidays.js";
 import { isWagePayer } from "./models.js";
+import { RECONCILE_EVERY, daysSince, lastReconciled, reconcileTargets } from "./reconcile.js";
 import { COUNT_DAYS_KEY, LAST_COUNT_KEY, settingOf } from "./settings.js";
 import { db, eq, gte, inList, isNull } from "./supabase.js";
 
@@ -156,6 +157,30 @@ export async function runChecks(store) {
     if (TW_HOLIDAYS[d]) {
       out.push({ key: `hol:${d}`, text: `🎌 ${wd(d)} ${TW_HOLIDAYS[d]}${i === 0 ? "（今天）" : `（${i} 天後）`}，記得排攤位`, href: "#/settings/markets", tone: "info" });
       break;
+    }
+  }
+
+  // 年底結算：12/20 ～ 1/15
+  const md = today.slice(5);
+  if (md >= "12-20" || md <= "01-15") {
+    const y = md >= "12-20" ? today.slice(0, 4) : String(Number(today.slice(0, 4)) - 1);
+    out.unshift({ key: `yearend:${y}`, text: `🎊 ${y} 年度結算：看全年成績，順便做跨年檢查`, href: `#/year-end?y=${y}`, tone: "info" });
+  }
+
+  // 帳戶對帳：郵局 30 天、金庫現金 14 天
+  // 月底（25 號後）首頁已經有「月底對帳」清單，不重複提醒
+  for (const a of Number(today.slice(8, 10)) >= 25 ? [] : reconcileTargets(store)) {
+    const last = lastReconciled(a);
+    const every = RECONCILE_EVERY[a.kind] ?? 30;
+    const gap = daysSince(last, today);
+    if (gap === null || gap >= every) {
+      const what = a.kind === "cash" ? "點現金" : "對存摺";
+      out.push({
+        key: `recon:${a.id}:${today.slice(0, 7)}`,
+        text: gap === null ? `${a.name}還沒${what}過，對一次確認帳沒漏` : `${a.name}已經 ${gap} 天沒${what}（上次 ${shortDate(last)}）`,
+        href: `#/accounts/${a.id}`,
+        tone: "flesh",
+      });
     }
   }
 

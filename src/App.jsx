@@ -18,6 +18,7 @@ import { Reports } from "./pages/Reports.jsx";
 import { Settings } from "./pages/Settings.jsx";
 import { StallMonth } from "./pages/StallMonth.jsx";
 import { WarehouseRent } from "./pages/WarehouseRent.jsx";
+import { YearEnd } from "./pages/YearEnd.jsx";
 
 const NAV_ITEMS = [
   {
@@ -78,6 +79,7 @@ const MORE_LINKS = [
   { href: "#/purchases/suppliers", icon: "🤝", label: "供應商帳款", hint: "跟阿基、三峽對帳結清" },
   { href: "#/purchases/stock", icon: "📦", label: "庫存・盤點", hint: "倉庫剩幾包、盤點" },
   { href: "#/portion-cost", icon: "🧮", label: "每份成本・漲價試算", hint: "漲價後每份要賣多少" },
+  { href: "#/year-end", icon: "🎊", label: "年度結算・跨年檢查", hint: "全年成績、最賺的市場、開帳前要對的帳" },
   { href: "#/reports/year", icon: "📈", label: "年報・成本率・營收分析", hint: "哪個市場、哪天生意好" },
   { href: "#/reconcile", icon: "🅿️", label: "停車・加油對帳", hint: "跟悠遊卡、信用卡帳單核對" },
   { href: "#/settings/markets", icon: "📅", label: "攤位月曆・生日", hint: "出攤、租金、國定假日" },
@@ -223,6 +225,9 @@ function Shell() {
         break;
       case "stall-month":
         l = <StallMonth route={route} />;
+        break;
+      case "year-end":
+        l = <YearEnd route={route} />;
         break;
       case "portion-cost":
         l = <PortionCost />;

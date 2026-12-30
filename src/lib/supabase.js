@@ -88,6 +88,10 @@ function friendlyError(e, t) {
   if (/[一-鿿]/.test(a)) {
     return a;
   }
+  if (t.code === "23502") {
+    let col = (a.match(/column "([^"]+)"/) || [])[1];
+    return `有必填的欄位沒有填${col ? `（${col}）` : ""}，請截圖給 Claude 修正。`;
+  }
   if (t.code === "23505") {
     return "這筆資料已經存在，請改用編輯。";
   }

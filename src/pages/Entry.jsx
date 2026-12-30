@@ -1,7 +1,7 @@
 import * as React from "react";
 import { PhotoAttach } from "../components/PhotoAttach.jsx";
 import { CashCounter } from "../components/CashCounter.jsx";
-import { TxnList } from "../components/TxnList.jsx";
+import { TxnList, canBatch } from "../components/TxnList.jsx";
 import {
   Btn,
   Card,
@@ -14,6 +14,7 @@ import {
   Page,
   QueryView,
   Segmented,
+  Sheet,
   parseMoney,
   useFeedback,
   useSaver,
@@ -33,7 +34,7 @@ import {
 import { PAYMENT_KIND_LABELS, TIER_LABELS, isOwe, isWagePayer } from "../lib/models.js";
 import { goBack, navigate } from "../lib/router.js";
 import { useQuery, useStore } from "../lib/store.jsx";
-import { db, eq, gte, isNull, lte } from "../lib/supabase.js";
+import { db, eq, gte, inList, isNull, lte } from "../lib/supabase.js";
 
 const ql = {
   income: "收入",
@@ -834,6 +835,13 @@ export function Transactions({ route }) {
   let l = route.query.get("cat") || "";
   let s = (route.query.get("s") || "").trim();
   let [i, setI] = React.useState(s);
+  let [sel, setSel] = React.useState(null); // null = 一般模式；Set = 勾選模式
+  let toggle = (x) =>
+    setSel((old) => {
+      let nx = new Set(old);
+      nx.has(x.id) ? nx.delete(x.id) : nx.add(x.id);
+      return nx;
+    });
   let c = (r) => {
     let y = new URLSearchParams({
       m: a,
@@ -905,9 +913,18 @@ export function Transactions({ route }) {
     <Page
       title="記帳明細"
       backTo="/"
-      actions=<Btn kind="primary" href="#/entry?type=expense">
-        ＋記帳
-      </Btn>
+      actions={
+        sel ? (
+          <Btn onClick={() => setSel(null)}>完成</Btn>
+        ) : (
+          <div className="flex gap-2">
+            <Btn onClick={() => setSel(new Set())}>勾選修改</Btn>
+            <Btn kind="primary" href="#/entry?type=expense">
+              ＋記帳
+            </Btn>
+          </div>
+        )
+      }
     >
       <div className="relative mb-3">
         <input
@@ -1022,6 +1039,20 @@ export function Transactions({ route }) {
               ・支出 <Money value={d} />
               {s ? "" : "（不含地瓜成本，地瓜成本在報表）"}
             </p>
+            {sel && (
+              <div className="mb-3 flex items-center justify-between rounded-xl bg-sunk px-3 py-2 text-sm">
+                <span>點一筆勾選；灰色的是每日記帳／進貨單產生的，要回原本畫面改。</span>
+                <button
+                  className="ml-2 shrink-0 font-bold text-flesh-ink underline"
+                  onClick={() => {
+                    let all = r.filter(canBatch).map((x) => x.id);
+                    setSel(sel.size === all.length ? new Set() : new Set(all));
+                  }}
+                >
+                  {sel.size && sel.size === r.filter(canBatch).length ? "全部取消" : "全選"}
+                </button>
+              </div>
+            )}
             {[...new Set(r.filter((y) => !y.fee_parent_id || n !== "all").map((y) => y.txn_date))].map((y) => {
               let h = r.filter((u) => u.txn_date === y && (!u.fee_parent_id || n !== "all"));
               let v = h.filter((u) => u.type === "income").reduce((acc, item) => acc + Number(item.amount), 0);
@@ -1049,13 +1080,122 @@ export function Transactions({ route }) {
                       )}
                     </span>
                   </div>
-                  <TxnList txns={h} showDate={false} />
+                  <TxnList txns={h} showDate={false} selected={sel} onToggle={toggle} />
                 </div>
               );
             })}
           </>
         )}
       </QueryView>
+      {sel && sel.size > 0 && (
+        <BatchBar
+          rows={(b.data ?? []).filter((x) => sel.has(x.id))}
+          onDone={() => {
+            setSel(new Set());
+            b.reload();
+          }}
+        />
+      )}
     </Page>
+  );
+}
+
+// 批次修改：改分類、改帳戶、改日期、刪除
+function BatchBar({ rows, onDone }) {
+  let s = useStore();
+  let { run, saving } = useSaver();
+  let { confirm } = useFeedback();
+  let [mode, setMode] = React.useState(null);
+  let [val, setVal] = React.useState("");
+  let ids = rows.map((x) => x.id);
+  let kinds = [...new Set(rows.map((x) => x.type))];
+  let catKind = kinds.length === 1 && (kinds[0] === "income" || kinds[0] === "expense") ? kinds[0] : null;
+  let acctRows = rows.filter((x) => x.type !== "transfer" && !x.is_advance && x.account_id);
+  let total = rows.reduce((a, x) => a + Number(x.amount), 0);
+  async function apply(patch, list, msg) {
+    let go = async () => {
+      await db.update("transactions", patch, [inList("id", list)]);
+      // 跟著那筆一起產生的手續費，日期／帳戶也一起改
+      if (!patch.category_id) await db.update("transactions", patch, [inList("fee_parent_id", list), isNull("deleted_at")]).catch(() => {});
+    };
+    if (await run(go, msg)) {
+      setMode(null);
+      onDone();
+    }
+  }
+  async function remove() {
+    if (
+      !(await confirm(`確定要刪除這 ${rows.length} 筆（共 ${money(total)}）嗎？\n刪除後帳戶餘額會跟著變；需要復原可以請管理者從資料庫還原。`, { okText: `刪除 ${rows.length} 筆` }))
+    )
+      return;
+    if (await run(async () => { for (let id of ids) await db.softDelete("transactions", id); }, `已刪除 ${rows.length} 筆`)) onDone();
+  }
+  let open = (m) => {
+    setVal(m === "date" ? today_() : "");
+    setMode(m);
+  };
+  return (
+    <>
+      <div className="fixed inset-x-0 bottom-20 z-40 px-3 md:bottom-4 md:left-56">
+        <div className="mx-auto max-w-2xl rounded-2xl bg-ink p-3 text-bg shadow-xl">
+          <div className="mb-2 text-sm">
+            已選 <b>{rows.length}</b> 筆・{money(total)}
+          </div>
+          <div className="grid grid-cols-4 gap-2 text-sm font-bold">
+            <button className="press rounded-xl bg-white/15 py-2 disabled:opacity-40" disabled={!catKind} onClick={() => open("cat")}>
+              改分類
+            </button>
+            <button className="press rounded-xl bg-white/15 py-2 disabled:opacity-40" disabled={!acctRows.length} onClick={() => open("acct")}>
+              改帳戶
+            </button>
+            <button className="press rounded-xl bg-white/15 py-2" onClick={() => open("date")}>
+              改日期
+            </button>
+            <button className="press rounded-xl bg-white/15 py-2 text-[#ffb4a8]" onClick={remove} disabled={saving}>
+              刪除
+            </button>
+          </div>
+          {!catKind && <div className="mt-1 text-xs opacity-70">改分類：只能一次選同一種（都是收入或都是支出）</div>}
+        </div>
+      </div>
+      <Sheet open={mode !== null} onClose={() => setMode(null)} title={{ cat: "改分類", acct: "改帳戶", date: "改日期" }[mode] ?? ""}>
+        <p className="mb-3 text-sm text-muted">
+          {mode === "acct" && acctRows.length < rows.length
+            ? `會改 ${acctRows.length} 筆（轉帳、代墊、預付租金扣的不會改）。`
+            : `會改這 ${rows.length} 筆。`}
+        </p>
+        {mode === "cat" && (
+          <CategorySelect kind={catKind} value={val} onChange={setVal} />
+        )}
+        {mode === "acct" && (
+          <select className="field" value={val} onChange={(e) => setVal(e.target.value)}>
+            <option value="">請選擇帳戶</option>
+            {s.accounts
+              .filter((a) => a.is_active)
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+          </select>
+        )}
+        {mode === "date" && <input type="date" className="field" value={val} onChange={(e) => setVal(e.target.value)} />}
+        <Btn
+          kind="primary"
+          big
+          className="mt-4 w-full"
+          disabled={!val || saving}
+          onClick={() =>
+            mode === "cat"
+              ? apply({ category_id: val }, ids, `已改 ${ids.length} 筆的分類`)
+              : mode === "acct"
+              ? apply({ account_id: val }, acctRows.map((x) => x.id), `已改 ${acctRows.length} 筆的帳戶`)
+              : apply({ txn_date: val }, ids, `已改 ${ids.length} 筆的日期`)
+          }
+        >
+          {mode === "cat" ? `${ids.length} 筆都改成這個分類` : mode === "acct" ? `${acctRows.length} 筆都改成這個帳戶` : `${ids.length} 筆都改成這天`}
+        </Btn>
+      </Sheet>
+    </>
   );
 }
