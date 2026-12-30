@@ -351,7 +351,7 @@ async function ensureInterestCategory(s) {
     if (!c.is_active) await db.update("categories", { is_active: true }, [eq("id", c.id)]);
     return c.id;
   }
-  let base = { name: "利息收入", kind: "income", tier: 0, sort_order: 20 };
+  let base = { name: "利息收入", kind: "income", tier: 0, report_group: "利息收入", sort_order: 20 };
   let rows;
   try {
     rows = await db.insert("categories", { ...base, code: INTEREST_CODE });
