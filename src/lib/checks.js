@@ -159,6 +159,17 @@ export async function runChecks(store) {
     }
   }
 
+  // 郵局利息：6 月、12 月 21 號以後還沒記，提醒一下
+  const mm = today.slice(5, 7);
+  const post = store.acctByCode?.("POST");
+  if (post && (mm === "06" || mm === "12") && Number(today.slice(8, 10)) >= 21) {
+    const icat = store.catByCode?.("INTEREST_INCOME") ?? store.categories?.find((c) => c.kind === "income" && c.name === "利息收入");
+    const got = icat && txns.some((t) => t.category_id === icat.id && t.account_id === post.id && t.txn_date >= `${today.slice(0, 8)}01`);
+    if (!got) {
+      out.push({ key: `int:${today.slice(0, 7)}`, text: `💰 ${post.name}${mm === "06" ? "上半年" : "下半年"}的利息入帳了嗎？刷一下存摺記起來`, href: `#/accounts/${post.id}`, tone: "info" });
+    }
+  }
+
   const dismissed = new Set(dismissedChecks());
   return out.filter((x) => !dismissed.has(x.key));
 }

@@ -21,7 +21,7 @@ import { addMonths, money, monthEnd, monthLabel, monthStart, shortDate, today_ }
 import { ACCOUNT_KIND_LABELS, isOwe, isWagePayer } from "../lib/models.js";
 import { navigate } from "../lib/router.js";
 import { useQuery, useStore } from "../lib/store.jsx";
-import { db, eq, gte, lte } from "../lib/supabase.js";
+import { db, eq, gte, isNull, lte } from "../lib/supabase.js";
 import { Rh1Component } from "./Reports.jsx";
 
 export function Accounts({ route }) {
@@ -343,6 +343,127 @@ function AccountsHome() {
   );
 }
 
+// 郵局／銀行利息：記成「利息收入」（非營業收入，不混進擺攤淨利）
+export const INTEREST_CODE = "INTEREST_INCOME";
+async function ensureInterestCategory(s) {
+  let c = s.catByCode(INTEREST_CODE) ?? s.categories.find((x) => x.kind === "income" && x.name === "利息收入");
+  if (c) {
+    if (!c.is_active) await db.update("categories", { is_active: true }, [eq("id", c.id)]);
+    return c.id;
+  }
+  let [row] = await db.insert("categories", {
+    code: INTEREST_CODE,
+    name: "利息收入",
+    kind: "income",
+    tier: 0,
+    report_group: null,
+    sort_order: 20,
+    show_in_daily: false,
+  });
+  return row?.id;
+}
+
+function InterestSheet({ open, onClose, account, presetAmount, onSaved }) {
+  let s = useStore();
+  let { saving, run } = useSaver();
+  let year = today_().slice(0, 4);
+  let [date, setDate] = React.useState(today_());
+  let [amt, setAmt] = React.useState("");
+  let [note, setNote] = React.useState("");
+  let [err, setErr] = React.useState("");
+  React.useEffect(() => {
+    if (open) {
+      setDate(today_());
+      setAmt(presetAmount ? String(presetAmount) : "");
+      setNote("");
+      setErr("");
+    }
+  }, [open, presetAmount]);
+  let cat = s.catByCode(INTEREST_CODE) ?? s.categories.find((x) => x.kind === "income" && x.name === "利息收入");
+  let hist = useQuery(async () => {
+    if (!open || !cat || !account) return [];
+    return db.select("transactions", {
+      where: [isNull("deleted_at"), eq("account_id", account.id), eq("category_id", cat.id), gte("txn_date", `${Number(year) - 1}-01-01`)],
+      order: "txn_date.desc",
+    });
+  }, [open, cat?.id, account?.id]);
+  let rows = hist.data ?? [];
+  let thisYear = rows.filter((r) => r.txn_date.startsWith(year));
+  let lastYear = rows.filter((r) => r.txn_date.startsWith(String(Number(year) - 1)));
+  let sum = (l) => l.reduce((a, r) => a + Number(r.amount), 0);
+  async function save() {
+    let m = parseMoney(amt);
+    if (!m || !(m.amount > 0)) {
+      setErr("請輸入利息金額");
+      return;
+    }
+    if (
+      await run(async () => {
+        let catId = await ensureInterestCategory(s);
+        await db.insert("transactions", {
+          txn_date: date,
+          type: "income",
+          amount: m.amount,
+          formula: m.formula,
+          category_id: catId,
+          account_id: account.id,
+          description: `${account.name}利息`,
+          note: note || null,
+        });
+        await s.reload();
+      }, `已記下利息 ${money(m.amount)}`)
+    ) {
+      onClose();
+      onSaved?.();
+    }
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title={`💰 記${account?.name ?? ""}利息`}>
+      <p className="mb-4 rounded-xl bg-sunk p-3 text-sm">
+        看存摺上「利息」那一行的金額填進來。郵局活儲一年配息兩次（大約 6 月、12 月的 20 號左右）。
+        利息會加進{account?.name}餘額，報表列在「其他收入」，不會混進擺攤的營業淨利。
+      </p>
+      <Field label="入帳日期">
+        <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} />
+      </Field>
+      <Field label="利息金額" error={err}>
+        <MoneyInput value={amt} onChange={(v) => { setAmt(v); setErr(""); }} autoFocus />
+      </Field>
+      <Field label="備註（可以空白）">
+        <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如：上半年利息" />
+      </Field>
+      <Btn kind="primary" big className="w-full" onClick={save} disabled={saving}>
+        記下利息
+      </Btn>
+      {rows.length > 0 && (
+        <div className="mt-5">
+          <div className="mb-2 flex items-baseline justify-between">
+            <span className="font-bold">{year} 年已記利息</span>
+            <span className="tnum font-bold text-leaf">{money(sum(thisYear))}</span>
+          </div>
+          {lastYear.length > 0 && (
+            <div className="mb-2 flex items-baseline justify-between text-sm text-muted">
+              <span>{Number(year) - 1} 年合計</span>
+              <span className="tnum">{money(sum(lastYear))}</span>
+            </div>
+          )}
+          <ul className="divide-y divide-line rounded-xl bg-sunk px-3 text-sm">
+            {rows.slice(0, 6).map((r) => (
+              <li key={r.id} className="flex items-center justify-between py-2">
+                <a className="flex-1" href={`#/entry/${r.id}`}>
+                  {r.txn_date.replaceAll("-", "/")}
+                  {r.note ? `・${r.note}` : ""}
+                </a>
+                <span className="tnum">{money(Number(r.amount))}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
 function AccountLedger({ id, month }) {
   let a = useStore();
   let n = a.acct(id);
@@ -385,6 +506,7 @@ function AccountLedger({ id, month }) {
   }, [id, month]);
   let [i, setI] = React.useState("");
   let [c, setC] = React.useState(new Set());
+  let [interest, setInterest] = React.useState(null);
   let { confirm } = useFeedback();
   let { run } = useSaver();
   let r = n?.kind === "cash";
@@ -488,6 +610,11 @@ function AccountLedger({ id, month }) {
                   )}
                   <Btn href={`#/entry?type=payment&from=${id}`}>付款／匯款</Btn>
                   <Btn href={`#/entry?type=expense&from=${id}`}>支出／手續費</Btn>
+                  {n?.kind !== "cash" && (
+                    <Btn className="col-span-2" onClick={() => setInterest({ amount: null })}>
+                      💰 記利息收入
+                    </Btn>
+                  )}
                 </div>
               </Card>
               <Card className="mb-4">
@@ -513,6 +640,11 @@ function AccountLedger({ id, month }) {
                 {M !== null && Math.abs(M) < 0.5 && (
                   <Btn kind="primary" className="mt-3 w-full" onClick={() => h(f)}>
                     記下：今天{r ? "盤點" : "對存摺"}正確
+                  </Btn>
+                )}
+                {M !== null && k && M >= 0.5 && !r && (
+                  <Btn kind="primary" className="mt-3 w-full" onClick={() => setInterest({ amount: Math.round(M * 100) / 100 })}>
+                    多出的 {money(M)} 是利息 → 記成利息收入
                   </Btn>
                 )}
                 {M !== null && k && Math.abs(M) >= 0.5 && (
@@ -701,6 +833,16 @@ function AccountLedger({ id, month }) {
           );
         }}
       </QueryView>
+      <InterestSheet
+        open={interest !== null}
+        onClose={() => setInterest(null)}
+        account={n}
+        presetAmount={interest?.amount}
+        onSaved={() => {
+          setI("");
+          s.reload();
+        }}
+      />
     </Page>
   );
 }
