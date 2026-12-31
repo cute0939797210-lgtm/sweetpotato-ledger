@@ -72,7 +72,7 @@
   --plan-soft: #e6f1ff;
   --plan-line: #a8cdfa;
   --red: #e5484d;
-  color-scheme: light;
+  color-scheme: only light;
 }
 :root[data-theme=fresh] {
   /* 薄荷：淡綠灰底、深青綠大卡、薄荷綠按鈕 */
@@ -116,7 +116,7 @@
   --plan-soft: #e6effb;
   --plan-line: #a9c6ee;
   --red: #d9534f;
-  color-scheme: light;
+  color-scheme: only light;
 }
 :root[data-theme=milk] {
   /* 暖杏：米白底、珊瑚橘按鈕、淡杏色大卡，溫柔不刺眼 */
@@ -160,7 +160,7 @@
   --plan-soft: #e7eff9;
   --plan-line: #abc6e8;
   --red: #d4483b;
-  color-scheme: light;
+  color-scheme: only light;
 }
 :root[data-theme=night] {
   /* 深夜：藍黑底、深藍灰卡片、亮藍按鈕，晚上收攤不刺眼 */
@@ -431,4 +431,10 @@ section[id] {
 }
 .hero .bg-flesh.text-on-flesh {
   box-shadow: none;
+}
+/* Android Chrome／三星瀏覽器的「強制深色」會把淺色網頁硬轉黑：明確告訴它這三個外觀只用淺色 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=night]) {
+    color-scheme: only light;
+  }
 }

@@ -100,7 +100,8 @@ function applyTheme(e) {
     localStorage.setItem("app_theme", e);
   } catch {}
   let t = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t || "#f6f6f7");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t || "#f2f2f7");
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", e === "night" ? "dark" : "only light");
 }
 
 function BigTextToggle() {
