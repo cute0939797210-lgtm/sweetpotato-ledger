@@ -600,7 +600,7 @@ export function Home() {
           </p>
         )}
       </header>
-      <section className="hero mb-4 rounded-[1.75rem] p-4 pb-5 shadow-[0_10px_30px_-12px_rgb(74_29_51/0.55)]">
+      <section className="hero mb-4 rounded-[1.75rem] p-4 pb-5">
         <Segmented
           value={a}
           onChange={c}
@@ -753,12 +753,6 @@ export function Home() {
             </>
           ) : undefined
         }
-        aside=<a
-          href="#/reports"
-          className="flex min-h-12 shrink-0 items-center rounded-2xl bg-card px-3 font-bold text-flesh-ink active:bg-sunk"
-        >
-          報表
-        </a>
       >
         {r.loading && !r.data ? (
           <Loading />
@@ -802,6 +796,9 @@ export function Home() {
             );
           })()
         )}
+        <a href="#/reports" className="mt-2 flex min-h-11 items-center justify-center rounded-xl text-sm font-bold text-flesh-ink active:bg-sunk">
+          看完整報表 ›
+        </a>
       </Collapse>
       <Section
         title="最近記帳"

@@ -28,69 +28,75 @@
 
 /* 下面這段是從線上 app.css 還原：預設配色、深色、外觀（清爽白綠／溫暖奶茶／深色夜市）、表單、列印 */
 :root {
-  --bg: #f2eff4;
+  /* 預設「烤地瓜」：炭烤石灰底、白卡片、台農57號金黃地瓜肉、烤焦的地瓜皮棕、地瓜葉綠（不用紫色） */
+  --bg: #f3efe9;
   --card: #ffffff;
-  --sunk: #e9e4ec;
-  --ink: #2a1f2d;
-  --muted: #6c6272;
-  --line: #ddd6e1;
-  --flesh: #f0a43a;
-  --flesh-soft: #fdf0db;
-  --flesh-ink: #8a520a;
-  --on-flesh: #2a1f2d;
-  --skin: #7a3350;
-  --skin-soft: #f6e6ed;
-  --salary: #c62f3a;
-  --salary-soft: #fde4e8;
-  --salary-line: #f2a7b1;
-  --plan: #2f5fa8;
-  --plan-soft: #e3ecfb;
-  --plan-line: #9fb9e6;
-  --leaf: #2c7a57;
-  --leaf-soft: #e2f2ea;
-  --warn: #b4441c;
+  --sunk: #ece5db;
+  --ink: #2b1d14;
+  --muted: #7a6a5c;
+  --line: #e4dacd;
+  --flesh: #f2a43a;
+  --flesh-soft: #fdf0da;
+  --flesh-ink: #8b4f07;
+  --on-flesh: #2b1d14;
+  --skin: #a0462a;
+  --skin-soft: #f8e7df;
+  --salary: #c43a2f;
+  --salary-soft: #fde6e2;
+  --salary-line: #f0aaa1;
+  --plan: #2d6a9f;
+  --plan-soft: #e2eef8;
+  --plan-line: #a3c4e3;
+  --leaf: #2b7a4f;
+  --leaf-soft: #e1f1e7;
+  --warn: #b8431b;
   --red: #d11a2a;
-  --warn-soft: #fbe7de;
-  --c-cost: #d3861c;
-  --c-rent: #a6466c;
-  --c-other: #9b8fa3;
-  --c-profit: #2f8a5f;
-  /* 首頁大卡：烤到焦糖的地瓜皮 */
-  --hero-bg: #4a1d33;
-  --hero-bg2: #5e2741;
+  --warn-soft: #fbe6dc;
+  --c-cost: #e0951f;
+  --c-rent: #a0462a;
+  --c-other: #ab9c8e;
+  --c-profit: #2f8a5a;
+  /* 大卡：炭火烤過的地瓜皮，右上角一點炭火光 */
+  --hero-bg: #33201a;
+  --hero-bg2: #6a3a1e;
+  --shadow-card: 0 1px 2px rgb(60 38 20 / 0.06), 0 0 0 1px rgb(60 38 20 / 0.05);
+  --shadow-hero: 0 18px 36px -18px rgb(51 32 26 / 0.7);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]),
   :root[data-theme=potato] {
-    --bg: #19141c;
-    --card: #241d28;
-    --sunk: #2e2633;
-    --ink: #f1ecf3;
-    --muted: #a99fae;
-    --line: #3b3240;
-    --flesh: #f2a944;
+    --bg: #15110d;
+    --card: #211a14;
+    --sunk: #2b231b;
+    --ink: #f5ede3;
+    --muted: #b3a393;
+    --line: #3a2f25;
+    --flesh: #f4ab47;
     --flesh-soft: #3a2a14;
-    --flesh-ink: #f6c27a;
-    --skin: #e08aaa;
-    --skin-soft: #3a2230;
-    --salary: #f28b93;
-    --salary-soft: #43222a;
-    --salary-line: #8a3b47;
-    --plan: #8fb4f0;
-    --plan-soft: #1d2a40;
-    --plan-line: #3d5a88;
+    --flesh-ink: #f7c47c;
+    --on-flesh: #1d140d;
+    --skin: #e5906e;
+    --skin-soft: #3a2219;
+    --salary: #f28b80;
+    --salary-soft: #43231f;
+    --salary-line: #8a4138;
+    --plan: #8fb8e6;
+    --plan-soft: #1b2a3a;
+    --plan-line: #3d5c80;
     --leaf: #6cc79b;
-    --leaf-soft: #1c3329;
+    --leaf-soft: #1b3326;
     --warn: #f08a5d;
     --red: #ff6b6b;
     --warn-soft: #3b2219;
-    --c-cost: #b8791f;
-    --c-rent: #c76a92;
-    --c-other: #6b6271;
+    --c-cost: #c98a26;
+    --c-rent: #c66f4f;
+    --c-other: #6f6358;
     --c-profit: #3f9d70;
-    --hero-bg: #3a1528;
-    --hero-bg2: #4a1d33;
+    --hero-bg: #2a1910;
+    --hero-bg2: #5a3119;
+    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04);
+    --shadow-hero: 0 18px 36px -18px rgb(0 0 0 / 0.8);
     color-scheme: dark;
   }
 }
@@ -141,35 +147,37 @@
   color-scheme: light;
 }
 :root[data-theme=night] {
-  --hero-bg: #2b1626;
-  --hero-bg2: #3a1d33;
-  --bg: #121015;
-  --card: #1f1c24;
-  --sunk: #2a2630;
-  --ink: #f3eff5;
-  --muted: #aaa1b0;
-  --line: #36313c;
+  --hero-bg: #24160e;
+  --hero-bg2: #4d2a15;
+  --bg: #100e0c;
+  --card: #1c1916;
+  --sunk: #27221d;
+  --ink: #f4efe9;
+  --muted: #aba196;
+  --line: #342e28;
   --flesh: #f5a33b;
   --flesh-soft: #3a2a14;
   --flesh-ink: #f9c47e;
   --on-flesh: #1a1410;
-  --skin: #ec8fb1;
-  --skin-soft: #3c2231;
-  --salary: #f28b93;
-  --salary-soft: #43222a;
-  --salary-line: #8a3b47;
-  --plan: #8fb4f0;
-  --plan-soft: #1d2a40;
-  --plan-line: #3d5a88;
+  --skin: #e8906c;
+  --skin-soft: #3b2219;
+  --salary: #f28b80;
+  --salary-soft: #43231f;
+  --salary-line: #8a4138;
+  --plan: #8fb8e6;
+  --plan-soft: #1b2a3a;
+  --plan-line: #3d5c80;
   --leaf: #72d0a2;
   --leaf-soft: #1b3328;
   --warn: #f3916a;
   --red: #ff6b6b;
   --warn-soft: #3b2219;
-  --c-cost: #b8791f;
-  --c-rent: #c76a92;
-  --c-other: #6b6271;
+  --c-cost: #c98a26;
+  --c-rent: #c66f4f;
+  --c-other: #6b6158;
   --c-profit: #3f9d70;
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-hero: 0 18px 36px -18px rgb(0 0 0 / 0.8);
   color-scheme: dark;
 }
 html[data-big="1"] {
@@ -197,21 +205,36 @@ body {
 }
 /* 首頁大卡：深色地瓜皮底、金黃地瓜肉的數字；裡面的元件沿用同一套顏色變數 */
 .hero {
-  background: var(--hero-bg);
-  background-image: radial-gradient(120% 90% at 100% 0%, var(--hero-bg2) 0%, transparent 60%);
-  --ink: #fbeef4;
-  --muted: #d8b9c8;
-  --line: rgb(255 255 255 / 0.16);
-  --sunk: rgb(255 255 255 / 0.1);
-  --card: rgb(255 255 255 / 0.18);
-  --leaf: #9be3bd;
-  --skin: #f7b2cc;
+  background-color: var(--hero-bg);
+  background-image:
+    radial-gradient(90% 80% at 100% 0%, color-mix(in srgb, var(--hero-bg2) 100%, transparent) 0%, transparent 62%),
+    radial-gradient(60% 50% at 0% 100%, rgb(242 164 58 / 0.10) 0%, transparent 70%);
+  box-shadow: var(--shadow-hero);
+  --ink: #fbf1e6;
+  --muted: #d9c1ac;
+  --line: rgb(255 255 255 / 0.14);
+  --sunk: rgb(255 255 255 / 0.09);
+  --card: rgb(255 255 255 / 0.14);
+  --leaf: #9fe3bd;
+  --skin: #ffb99b;
   --warn: #ffb08c;
-  --flesh-ink: #ffcf87;
+  --flesh-ink: #ffd08a;
+  --shadow-card: none;
   color: var(--ink);
 }
 .hero .hero-figure {
   color: var(--flesh);
+}
+/* 卡片：白底＋一條很淡的邊和陰影，看起來比較立體、乾淨 */
+.bg-card {
+  box-shadow: var(--shadow-card);
+}
+.field.bg-card,
+button.bg-card.border-\[1\.5px\] {
+  box-shadow: none;
+}
+h1 {
+  letter-spacing: -0.01em;
 }
 /* 按下去的回饋：輕輕縮一下 */
 .press {
@@ -377,4 +400,11 @@ section[id] {
   .toast-in {
     display: none !important;
   }
+}
+/* 主要按鈕：金黃底＋一點暖色陰影，比較有按下去的感覺 */
+.bg-flesh.text-on-flesh {
+  box-shadow: 0 8px 18px -12px color-mix(in srgb, var(--flesh) 85%, #000);
+}
+.hero .bg-flesh.text-on-flesh {
+  box-shadow: none;
 }

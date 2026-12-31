@@ -572,11 +572,13 @@ export function Collapse({ id, title, summary, aside, defaultOpen = false, child
           aria-expanded={o}
           className="flex min-h-12 flex-1 items-center gap-2 rounded-2xl bg-card px-4 text-left active:bg-sunk"
         >
-          <span className={cx("text-muted transition-transform", o && "rotate-90")} aria-hidden>
-            ›
-          </span>
           <span className="font-bold">{title}</span>
           {summary && <span className="tnum ml-auto text-right text-[0.95rem] text-muted">{summary}</span>}
+          <span className={cx("text-muted transition-transform duration-200", !summary && "ml-auto", o && "rotate-180")} aria-hidden>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 5l4 4 4-4" />
+            </svg>
+          </span>
         </button>
         {aside}
       </div>

@@ -87,11 +87,11 @@ const THEMES = [
   {
     id: "potato",
     name: "烤地瓜",
-    sub: "原本的，跟著手機深淺色",
-    bg: "#f2eff4",
+    sub: "炭烤棕＋金黃地瓜，跟著手機深淺色",
+    bg: "#f3efe9",
     card: "#ffffff",
-    accent: "#f0a43a",
-    ink: "#2a1f2d",
+    accent: "#f2a43a",
+    ink: "#2b1d14",
   },
   {
     id: "fresh",
@@ -115,10 +115,10 @@ const THEMES = [
     id: "night",
     name: "深色夜市",
     sub: "晚上收攤不刺眼",
-    bg: "#121015",
-    card: "#1f1c24",
+    bg: "#100e0c",
+    card: "#1c1916",
     accent: "#f5a33b",
-    ink: "#f3eff5",
+    ink: "#f4efe9",
   },
 ];
 
@@ -132,7 +132,7 @@ function applyTheme(e) {
     localStorage.setItem("app_theme", e);
   } catch {}
   let t = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t || "#7a3350");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t || "#f3efe9");
 }
 
 function BigTextToggle() {

@@ -139,7 +139,7 @@ export function YearSummary({ year }) {
         ].filter(Boolean);
         return (
           <>
-            <section className="hero mb-4 rounded-[1.75rem] p-5 shadow-[0_10px_30px_-12px_rgb(74_29_51/0.55)]">
+            <section className="hero mb-4 rounded-[1.75rem] p-5">
               <div className="text-muted">{year} 年營業淨利</div>
               <div className={cx("figure mt-1 text-[3rem] leading-none", op < 0 ? "text-warn" : "hero-figure")}>{money(op)}</div>
               <div className="mt-4 grid grid-cols-3 gap-2 text-center">
