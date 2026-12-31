@@ -147,7 +147,7 @@ export function YearSummary({ year }) {
                 <Stat label="出攤" value={`${open.length} 天`} />
                 <Stat label="烤了" value={`${num(packs)} 包`} />
               </div>
-              <div className="mt-3 space-y-1 border-t border-white/15 pt-3 text-sm">
+              <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
                 <Line label="營業支出" value={`−${money(opExp)}`} />
                 {fixed > 0 && <Line label="生財器具與固定支出" value={`−${money(fixed)}`} />}
                 {fixed > 0 && <Line label="扣除後結餘" value={money(op - fixed)} strong />}
@@ -220,7 +220,7 @@ export function YearSummary({ year }) {
 
 function Stat({ label, value }) {
   return (
-    <div className="rounded-xl bg-white/10 px-1 py-2">
+    <div className="rounded-xl bg-sunk px-1 py-2">
       <div className="text-xs text-muted">{label}</div>
       <div className="tnum truncate font-bold">{value}</div>
     </div>

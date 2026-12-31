@@ -1517,7 +1517,7 @@ function ScoreCard({ data, onClose }) {
             {Math.abs(diff) < 50 ? "跟平常差不多" : diff > 0 ? `比在${mk}平常多賺 ${money(diff)} ↑` : `比在${mk}平常少 ${money(-diff)} ↓`}
           </div>
         )}
-        <div className="mt-3 space-y-1 border-t border-white/15 pt-3 text-sm">
+        <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
           {rows.map(([l, v, sign]) => (
             <div key={l} className="flex justify-between">
               <span className="text-muted">{l}</span>

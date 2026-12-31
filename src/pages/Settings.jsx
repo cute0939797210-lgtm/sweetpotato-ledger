@@ -86,12 +86,12 @@ export function Settings({ route }) {
 const THEMES = [
   {
     id: "potato",
-    name: "烤地瓜",
-    sub: "炭烤棕＋金黃地瓜，跟著手機深淺色",
-    bg: "#f3efe9",
+    name: "純白素雅",
+    sub: "白底，只有金額和按鈕有顏色",
+    bg: "#f6f6f7",
     card: "#ffffff",
-    accent: "#f2a43a",
-    ink: "#2b1d14",
+    accent: "#f5a03a",
+    ink: "#1d1d1f",
   },
   {
     id: "fresh",
@@ -132,7 +132,7 @@ function applyTheme(e) {
     localStorage.setItem("app_theme", e);
   } catch {}
   let t = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t || "#f3efe9");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t || "#f6f6f7");
 }
 
 function BigTextToggle() {
