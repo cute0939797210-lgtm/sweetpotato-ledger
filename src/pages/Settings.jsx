@@ -84,42 +84,10 @@ export function Settings({ route }) {
 }
 
 const THEMES = [
-  {
-    id: "potato",
-    name: "純白素雅",
-    sub: "白底，只有金額和按鈕有顏色",
-    bg: "#f6f6f7",
-    card: "#ffffff",
-    accent: "#f5a03a",
-    ink: "#1d1d1f",
-  },
-  {
-    id: "fresh",
-    name: "清爽白綠",
-    sub: "白底、綠色按鈕",
-    bg: "#f4f7f5",
-    card: "#ffffff",
-    accent: "#24865b",
-    ink: "#1b2a23",
-  },
-  {
-    id: "milk",
-    name: "溫暖奶茶",
-    sub: "米白底、焦糖色",
-    bg: "#f6efe4",
-    card: "#fffcf7",
-    accent: "#a8651d",
-    ink: "#3a2a1d",
-  },
-  {
-    id: "night",
-    name: "深色夜市",
-    sub: "晚上收攤不刺眼",
-    bg: "#100e0c",
-    card: "#1c1916",
-    accent: "#f5a33b",
-    ink: "#f4efe9",
-  },
+  { id: "potato", name: "純白", sub: "白底白卡、藍色按鈕，最乾淨", bg: "#f2f2f7", card: "#ffffff", accent: "#0a7cff", ink: "#1c1c1e" },
+  { id: "fresh", name: "薄荷", sub: "淡綠灰底、深青綠大卡", bg: "#eef4f2", card: "#ffffff", accent: "#0e9f7e", ink: "#15302a" },
+  { id: "milk", name: "暖杏", sub: "米白底、珊瑚橘按鈕，溫柔", bg: "#faf5f0", card: "#ffffff", accent: "#e2643f", ink: "#2e2420" },
+  { id: "night", name: "深夜", sub: "藍黑底，晚上不刺眼", bg: "#0b0e14", card: "#161b24", accent: "#4d8dff", ink: "#eef2f8" },
 ];
 
 function applyTheme(e) {
