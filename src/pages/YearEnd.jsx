@@ -23,25 +23,46 @@ export function defaultYear(today = today_()) {
 
 export function YearEnd({ route }) {
   let year = route.query.get("y") || defaultYear();
-  let go = (y) => navigate(`/year-end?y=${y}`);
   return (
-    <Page title={`${year} 年度結算`} backTo="/more">
-      <div className="mb-4 flex items-center justify-between">
-        <button className="h-11 w-11 rounded-full text-2xl active:bg-sunk" aria-label="前一年" onClick={() => go(Number(year) - 1)}>
-          ‹
-        </button>
-        <span className="text-lg font-bold">{year} 年</span>
-        <button className="h-11 w-11 rounded-full text-2xl active:bg-sunk" aria-label="下一年" onClick={() => go(Number(year) + 1)}>
+    <Page title={`跨年檢查：${Number(year) + 1} 開帳前`} backTo="/more">
+      <a href={`#/reports/year?y=${year}&v=overview`} className="press mb-4 flex items-center gap-3 rounded-2xl bg-card p-4">
+        <span className="text-2xl" aria-hidden>
+          📈
+        </span>
+        <span className="flex-1">
+          <span className="block font-bold">看 {year} 年度成績</span>
+          <span className="block text-sm text-muted">全年淨利、最賺的市場、每月走勢，在「報表 → 年報」</span>
+        </span>
+        <span className="text-muted" aria-hidden>
           ›
-        </button>
-      </div>
-      <YearSummary year={year} />
-      <YearChecklist year={year} />
+        </span>
+      </a>
+      <YearChecklist year={year} bare />
     </Page>
   );
 }
 
-function YearSummary({ year }) {
+// 年報總覽上方：跨年那段時間提醒去做檢查
+export function YearCheckBanner({ year }) {
+  let t = today_();
+  let md = t.slice(5);
+  let season = (year === t.slice(0, 4) && md >= "12-20") || (year === String(Number(t.slice(0, 4)) - 1) && md <= "01-31");
+  if (!season) return null;
+  return (
+    <a href={`#/year-end?y=${year}`} className="press mb-4 flex items-center gap-3 rounded-2xl bg-flesh-soft p-4 text-flesh-ink">
+      <span className="text-2xl" aria-hidden>
+        📋
+      </span>
+      <span className="flex-1">
+        <span className="block font-bold">跨年檢查：{Number(year) + 1} 開帳前</span>
+        <span className="block text-sm">盤點、貨款、代墊、對帳、備份，一項一項打勾</span>
+      </span>
+      <span aria-hidden>›</span>
+    </a>
+  );
+}
+
+export function YearSummary({ year }) {
   let s = useStore();
   let { toast } = useFeedback();
   let from = `${year}-01-01`,
@@ -215,7 +236,7 @@ function Line({ label, value, strong }) {
 }
 
 // ---------- 跨年檢查 ----------
-export function YearChecklist({ year }) {
+export function YearChecklist({ year, bare }) {
   let s = useStore();
   let today = today_();
   let thisYear = today.slice(0, 4);
@@ -245,7 +266,7 @@ export function YearChecklist({ year }) {
   if (!show) return null;
   return (
     <section className="mb-6">
-      <h2 className="mb-1 text-xl font-bold">跨年檢查：{Number(year) + 1} 開帳前</h2>
+      {!bare && <h2 className="mb-1 text-xl font-bold">跨年檢查：{Number(year) + 1} 開帳前</h2>}
       <p className="mb-3 text-sm text-muted">都打勾，新的一年就從乾淨的帳開始。點任何一項可以直接去處理。</p>
       <QueryView q={q} loadingText="檢查中…">
         {(d) => {

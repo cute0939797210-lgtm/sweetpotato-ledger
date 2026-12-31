@@ -164,7 +164,7 @@ export async function runChecks(store) {
   const md = today.slice(5);
   if (md >= "12-20" || md <= "01-15") {
     const y = md >= "12-20" ? today.slice(0, 4) : String(Number(today.slice(0, 4)) - 1);
-    out.unshift({ key: `yearend:${y}`, text: `🎊 ${y} 年度結算：看全年成績，順便做跨年檢查`, href: `#/year-end?y=${y}`, tone: "info" });
+    out.unshift({ key: `yearend:${y}`, text: `📋 ${y} 跨年檢查：開帳前對一下帳，順便看全年成績`, href: `#/year-end?y=${y}`, tone: "info" });
   }
 
   // 帳戶對帳：郵局 30 天、金庫現金 14 天

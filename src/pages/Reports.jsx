@@ -1,4 +1,5 @@
 import * as React from "react";
+import { YearCheckBanner, YearSummary, defaultYear } from "./YearEnd.jsx";
 import { StallRanking } from "../components/StallRanking.jsx";
 import { BarList, ColumnChart, PercentChart } from "../components/charts.jsx";
 import {
@@ -62,6 +63,10 @@ const nh = [
 ];
 
 const lh = [
+  {
+    value: "overview",
+    label: "總覽",
+  },
   {
     value: "months",
     label: "每月",
@@ -131,7 +136,7 @@ export function Reports({ route }) {
   let t = route.parts[1] ?? "month";
   let a = today_();
   let n = route.query.get("m") || monthStart(a);
-  let l = route.query.get("y") || a.slice(0, 4);
+  let l = route.query.get("y") || defaultYear(a);
   let s = (m, d = {}) => navigate(`/reports/${m}?${new URLSearchParams(d)}`);
   if (t === "accounts") {
     navigate("/accounts");
@@ -155,7 +160,7 @@ export function Reports({ route }) {
   let i = t;
   let o = route.query.get("v") || "";
   let c = nh.some((m) => m.value === o) ? o : "sum";
-  let b = lh.some((m) => m.value === o) ? o : "months";
+  let b = lh.some((m) => m.value === o) ? o : "overview";
   return (
     <Page title="報表" wide>
       <nav aria-label="報表種類" className="mb-4 grid grid-cols-4 gap-2">
@@ -224,6 +229,12 @@ export function Reports({ route }) {
             }
             options={lh}
           />
+          {b === "overview" && (
+            <div className="mx-auto max-w-2xl">
+              <YearCheckBanner year={l} />
+              <YearSummary year={l} />
+            </div>
+          )}
           {b === "months" && <YearReport year={l} />}
           {(b === "expense" || b === "income") && <C11 kind={b} year={l} />}
         </>

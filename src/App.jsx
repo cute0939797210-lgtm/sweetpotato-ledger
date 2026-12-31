@@ -1,4 +1,5 @@
 import * as React from "react";
+import { today_ } from "./lib/format.js";
 import * as ReactDOM from "react-dom/client";
 import { OfflineBar } from "./components/OfflineBar.jsx";
 import { FeedbackProvider, cx } from "./components/ui.jsx";
@@ -74,38 +75,74 @@ const NAV_ITEMS = [
   },
 ];
 
-const MORE_LINKS = [
-  { href: "#/personal", icon: "👤", label: "個人", hint: "家庭收入、生活開銷、薪水" },
-  { href: "#/purchases/suppliers", icon: "🤝", label: "供應商帳款", hint: "跟阿基、三峽對帳結清" },
-  { href: "#/purchases/stock", icon: "📦", label: "庫存・盤點", hint: "倉庫剩幾包、盤點" },
-  { href: "#/portion-cost", icon: "🧮", label: "每份成本・漲價試算", hint: "漲價後每份要賣多少" },
-  { href: "#/year-end", icon: "🎊", label: "年度結算・跨年檢查", hint: "全年成績、最賺的市場、開帳前要對的帳" },
-  { href: "#/reports/year", icon: "📈", label: "年報・成本率・營收分析", hint: "哪個市場、哪天生意好" },
-  { href: "#/reconcile", icon: "🅿️", label: "停車・加油對帳", hint: "跟悠遊卡、信用卡帳單核對" },
-  { href: "#/settings/markets", icon: "📅", label: "攤位月曆・生日", hint: "出攤、租金、國定假日" },
-  { href: "#/settings", icon: "⚙️", label: "設定", hint: "分類、市場、備份、外觀、大字" },
+// 「更多」：依用途分組，同一個功能只出現一次
+const MORE_GROUPS = [
+  {
+    title: "帳務",
+    links: [
+      { href: "#/purchases/suppliers", icon: "🤝", label: "供應商帳款", hint: "跟阿基、三峽對帳結清" },
+      { href: "#/purchases/stock", icon: "📦", label: "庫存・盤點", hint: "倉庫剩幾包、盤點" },
+      { href: "#/reconcile", icon: "🅿️", label: "停車・加油對帳", hint: "跟悠遊卡、信用卡帳單逐筆核對" },
+      { href: "#/personal", icon: "👤", label: "個人", hint: "家庭收入、生活開銷、薪水" },
+    ],
+  },
+  {
+    title: "分析",
+    links: [
+      { href: "#/reports/year?v=overview", icon: "📈", label: "年度成績", hint: "全年淨利、最賺的市場、成本率、營收分析" },
+      { href: "#/stall-month", icon: "🧾", label: "每月攤位收支明細表", hint: "各攤位賺多少，下載 Excel 或存 PDF" },
+      { href: "#/portion-cost", icon: "🧮", label: "每份成本・漲價試算", hint: "漲價後每份要賣多少" },
+    ],
+  },
+  {
+    title: "規劃與設定",
+    links: [
+      { href: "#/settings/markets", icon: "📅", label: "攤位月曆・生日", hint: "出攤、租金、國定假日" },
+      { href: "#/settings", icon: "⚙️", label: "設定", hint: "分類、市場、備份、外觀、大字" },
+    ],
+  },
 ];
 
 function More() {
+  let t = today_();
+  let md = t.slice(5);
+  let yy = md >= "12-20" ? t.slice(0, 4) : md <= "01-31" ? String(Number(t.slice(0, 4)) - 1) : null;
   return (
     <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-4">
       <h1 className="mb-4 text-[1.6rem] font-bold">更多</h1>
-      <div className="overflow-hidden rounded-2xl bg-card">
-        {MORE_LINKS.map((x) => (
-          <a key={x.href} href={x.href} className="flex min-h-16 items-center gap-3 border-b border-line px-4 py-2 last:border-b-0 active:bg-sunk">
-            <span className="text-2xl" aria-hidden>
-              {x.icon}
-            </span>
-            <span className="flex-1">
-              <span className="block font-bold">{x.label}</span>
-              <span className="block text-sm text-muted">{x.hint}</span>
-            </span>
-            <span className="text-muted" aria-hidden>
-              ›
-            </span>
-          </a>
-        ))}
-      </div>
+      {yy && (
+        <a href={`#/year-end?y=${yy}`} className="press mb-5 flex items-center gap-3 rounded-2xl bg-flesh-soft p-4 text-flesh-ink">
+          <span className="grid h-11 w-11 place-items-center rounded-xl bg-flesh text-xl text-on-flesh" aria-hidden>
+            📋
+          </span>
+          <span className="flex-1">
+            <span className="block font-bold">跨年檢查：{Number(yy) + 1} 開帳前</span>
+            <span className="block text-sm">盤點、貨款、代墊、對帳、備份</span>
+          </span>
+          <span aria-hidden>›</span>
+        </a>
+      )}
+      {MORE_GROUPS.map((g) => (
+        <section key={g.title} className="mb-5">
+          <h2 className="mb-2 px-1 text-sm font-bold text-muted">{g.title}</h2>
+          <div className="overflow-hidden rounded-2xl bg-card">
+            {g.links.map((x) => (
+              <a key={x.href} href={x.href} className="flex min-h-16 items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0 active:bg-sunk">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sunk text-xl" aria-hidden>
+                  {x.icon}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">{x.label}</span>
+                  <span className="block truncate text-sm text-muted">{x.hint}</span>
+                </span>
+                <span className="text-muted" aria-hidden>
+                  ›
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

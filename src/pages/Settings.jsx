@@ -284,23 +284,12 @@ function SettingsHome() {
           ))}
         </List>
       </Section>
-      <Section title="資料">
+      <Section title="備份與匯入匯出">
         <List>
-          <Row
-            label="逐筆對帳（打勾確認、修改金額）"
-            sub="例如停車費、加油費，一筆一筆核對"
-            onClick={() => navigate("/reconcile?cat=PARKING")}
-          />
           <Row
             label="一鍵備份（整個資料庫）"
             sub={backupAgo(e.settings[BACKUP_KEY])}
             onClick={() => navigate("/settings/backup")}
-          />
-          <Row label="帳戶餘額與明細" onClick={() => navigate("/accounts")} />
-          <Row
-            label="每月攤位收支明細表"
-            sub="各攤位賺多少、每天明細；下載 Excel 或存 PDF"
-            onClick={() => navigate("/stall-month")}
           />
           <Row
             label="Excel 匯出"
