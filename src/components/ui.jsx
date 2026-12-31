@@ -148,6 +148,34 @@ export function parseMoney(e) {
   };
 }
 
+// 頁面上方的切換列（每一個分頁裡的子頁面）：灰底軌道＋白色選中
+export function SubTabs({ tabs, className }) {
+  return (
+    <nav aria-label="切換" className={cx("mb-4 flex rounded-xl bg-sunk p-1", className)}>
+      {tabs.map((t) => (
+        <a
+          key={t.href}
+          href={t.href}
+          aria-current={t.active ? "page" : undefined}
+          className={cx(
+            "flex min-h-10 flex-1 items-center justify-center rounded-lg px-1 text-center text-[0.95rem] font-bold",
+            t.active ? "bg-card text-ink shadow-sm" : "text-muted active:text-ink"
+          )}
+        >
+          {t.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+// 「記帳」分頁的三個子頁
+export const BOOK_TABS = (on) => [
+  { href: "#/daily", label: "收攤", active: on === "daily" },
+  { href: "#/entry?type=expense", label: "單筆", active: on === "entry" },
+  { href: "#/transactions", label: "明細", active: on === "list" },
+];
+
 export function Segmented({ value, onChange, options, className }) {
   return (
     <div role="radiogroup" className={cx("flex rounded-xl bg-sunk p-1", className)}>

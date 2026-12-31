@@ -14,6 +14,9 @@ import {
   Page,
   QueryView,
   Segmented,
+  SubTabs,
+  BOOK_TABS,
+  cx,
   Sheet,
   parseMoney,
   useFeedback,
@@ -465,6 +468,7 @@ function EntryForm({ txn, defaultType, defaultDate, personal, preset }) {
       }
       backTo={backTo}
     >
+      {!txn && !personal && <SubTabs tabs={BOOK_TABS("entry")} />}
       {personal && <p className="mb-3 px-1 text-sm text-muted">生活開銷、家庭收入都記在「個人」，不算進地瓜生意。</p>}
       {!txn && personal && (
         <Segmented
@@ -865,6 +869,11 @@ export function Transactions({ route }) {
     );
     return () => clearTimeout(r);
   }, [i]);
+  let ds = useQuery(
+    () => db.select("v_daily_summary", { where: [gte("day", a), lte("day", monthEnd(a))] }).catch(() => []),
+    [a]
+  );
+  let dayInfo = (y) => (ds.data ?? []).find((d) => d.day === y && d.status === "open" && d.market_id);
   let b = useQuery(async () => {
     if (s) {
       let h = [isNull("deleted_at")];
@@ -911,21 +920,18 @@ export function Transactions({ route }) {
   let d = b.data?.filter((r) => r.type === "expense").reduce((r, y) => r + Number(y.amount), 0) ?? 0;
   return (
     <Page
-      title="記帳明細"
-      backTo="/"
+      title="記帳"
       actions={
         sel ? (
           <Btn onClick={() => setSel(null)}>完成</Btn>
         ) : (
           <div className="flex gap-2">
             <Btn onClick={() => setSel(new Set())}>勾選修改</Btn>
-            <Btn kind="primary" href="#/entry?type=expense">
-              ＋記帳
-            </Btn>
           </div>
         )
       }
     >
+      <SubTabs tabs={BOOK_TABS("list")} />
       <div className="relative mb-3">
         <input
           type="text"
@@ -1067,6 +1073,15 @@ export function Transactions({ route }) {
                       {shortDate(y)}（{WEEKDAYS[weekday(y)]}）
                     </b>
                     <span className="text-muted">
+                      {dayInfo(y) && !s ? (
+                        <>
+                          {dayInfo(y).market_name}・淨賺{" "}
+                          <b className={cx(Number(dayInfo(y).income) - Number(dayInfo(y).op_expense) < 0 ? "text-warn" : "text-ink")}>
+                            {money(Number(dayInfo(y).income) - Number(dayInfo(y).op_expense))}
+                          </b>
+                        </>
+                      ) : (
+                      <>
                       {h.length} 筆
                       {v > 0 && (
                         <>
@@ -1077,6 +1092,8 @@ export function Transactions({ route }) {
                         <>
                           ・支出 <span className="text-skin">−{money(_)}</span>
                         </>
+                      )}
+                      </>
                       )}
                     </span>
                   </div>

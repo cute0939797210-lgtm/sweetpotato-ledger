@@ -137,7 +137,7 @@ ${T.map(($) => `${shortDate($.txn_date)} ${money($.amount)} \u2192 ${money(u($))
     .filter((T) => T.kind === "expense" && T.is_active)
     .sort((T, j) => T.tier - j.tier || T.sort_order - j.sort_order);
   return (
-    <Page title="逐筆對帳" backTo="/settings">
+    <Page title="逐筆對帳" backTo="/accounts/check">
       <div className="mb-3 grid grid-cols-[1fr_auto] gap-2">
         <select
           className="field"

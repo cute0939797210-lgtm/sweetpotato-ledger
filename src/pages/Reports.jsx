@@ -15,6 +15,7 @@ import {
   Row,
   Section,
   Segmented,
+  SubTabs,
   cx,
   useFeedback,
 } from "../components/ui.jsx";
@@ -41,10 +42,10 @@ import { db, eq, gt, gte, inList, isNull, lte } from "../lib/supabase.js";
 import { download_, writeXlsx } from "../lib/xlsx.js";
 
 const REPORT_TABS = [
-  ["month", "月報"],
-  ["year", "年報"],
+  ["month", "月"],
+  ["year", "年"],
   ["markets", "市場"],
-  ["purchases", "進貨"],
+  ["tools", "工具"],
 ];
 
 const nh = [
@@ -132,6 +133,34 @@ function YearNav({ year, onChange }) {
   );
 }
 
+function ReportTools() {
+  let links = [
+    { href: "#/reports/purchases", icon: "📦", label: "進貨分析", hint: "每月進了多少、單價變化" },
+    { href: "#/stall-month", icon: "🧾", label: "每月攤位收支明細表", hint: "各攤位賺多少，下載 Excel 或存 PDF" },
+    { href: "#/portion-cost", icon: "🧮", label: "每份成本・漲價試算", hint: "漲價後每份要賣多少" },
+    { href: "#/settings/markets", icon: "📅", label: "攤位月曆", hint: "出攤、租金、國定假日" },
+    { href: "#/settings/export", icon: "📤", label: "Excel 匯出", hint: "記帳明細、收支明細表、進貨、帳戶" },
+  ];
+  return (
+    <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl bg-card">
+      {links.map((x) => (
+        <a key={x.href} href={x.href} className="flex min-h-16 items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0 active:bg-sunk">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sunk text-xl" aria-hidden>
+            {x.icon}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold">{x.label}</span>
+            <span className="block truncate text-sm text-muted">{x.hint}</span>
+          </span>
+          <span className="text-muted" aria-hidden>
+            ›
+          </span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
 export function Reports({ route }) {
   let t = route.parts[1] ?? "month";
   let a = today_();
@@ -163,21 +192,10 @@ export function Reports({ route }) {
   let b = lh.some((m) => m.value === o) ? o : "overview";
   return (
     <Page title="報表" wide>
-      <nav aria-label="報表種類" className="mb-4 grid grid-cols-4 gap-2">
-        {REPORT_TABS.map(([m, d]) => (
-          <a
-            key={m}
-            href={`#/reports/${m}`}
-            aria-current={m === i ? "page" : undefined}
-            className={cx(
-              "rounded-full px-2 py-2 text-center font-bold",
-              m === i ? "bg-ink text-bg" : "bg-card text-muted"
-            )}
-          >
-            {d}
-          </a>
-        ))}
-      </nav>
+      <SubTabs
+        className="mx-auto max-w-2xl"
+        tabs={REPORT_TABS.map(([m, d]) => ({ href: `#/reports/${m}`, label: d, active: m === i || (m === "tools" && i === "purchases") }))}
+      />
       {i === "month" && (
         <>
           <div className="mx-auto max-w-2xl">
@@ -249,6 +267,7 @@ export function Reports({ route }) {
           }
         />
       )}
+      {i === "tools" && <ReportTools />}
       {i === "purchases" && (
         <D11
           year={l}

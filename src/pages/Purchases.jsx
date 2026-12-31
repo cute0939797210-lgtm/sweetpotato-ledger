@@ -18,6 +18,7 @@ import {
   Row,
   Section,
   Segmented,
+  SubTabs,
   Sheet,
   Toggle,
   parseMoney,
@@ -68,27 +69,18 @@ export function Purchases({ route }) {
       title="進貨"
       actions={
         <div className="flex gap-2">
-          <Btn href="#/purchases/swap">🔁 轉出／調貨</Btn>
+          <Btn href="#/purchases/swap">轉出</Btn>
           <Btn kind="primary" href="#/purchases/new">＋進貨</Btn>
         </div>
       }
     >
-      <Segmented
-        className="mb-4"
-        value={a}
-        options={PURCHASE_TABS}
-        onChange={(n) => navigate(n === "orders" ? "/purchases" : `/purchases/${n}`)}
+      <SubTabs
+        tabs={PURCHASE_TABS.map((x) => ({
+          href: x.value === "orders" ? "#/purchases" : `#/purchases/${x.value}`,
+          label: x.label,
+          active: x.value === a,
+        }))}
       />
-      {a === "orders" && (
-        <a
-          href="#/portion-cost"
-          className="mb-4 flex min-h-12 items-center gap-3 rounded-2xl bg-flesh-soft px-4 font-bold text-flesh-ink active:opacity-80"
-        >
-          <span aria-hidden>🧮</span>
-          <span className="flex-1">每份成本試算（漲價影響多少）</span>
-          <span aria-hidden>›</span>
-        </a>
-      )}
       {a === "orders" && <PresetChips />}
       {a === "orders" && <P1Component month={route.query.get("m") || monthStart(today_())} />}
       {a === "suppliers" && <SupplierBalances />}

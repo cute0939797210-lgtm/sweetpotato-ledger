@@ -13,6 +13,8 @@ import {
   Section,
   Segmented,
   Sheet,
+  SubTabs,
+  BOOK_TABS,
   Toggle,
   cx,
   parseMoney,
@@ -90,6 +92,7 @@ export function Daily({ route }) {
   }, [t]);
   return (
     <div className="mx-auto w-full max-w-2xl px-4 pb-44 pt-3 md:pb-28">
+      <SubTabs tabs={BOOK_TABS("daily")} className="mb-2" />
       <header className="mb-3 flex items-center gap-1">
         <button
           aria-label="前一天"

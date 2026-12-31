@@ -31,6 +31,8 @@
    potato＝純白、fresh＝薄荷、milk＝暖杏、night＝深夜 */
 :root,
 :root[data-theme=potato] {
+  --caution: #c2650a;
+  --caution-soft: #fff1e0;
   /* 純白：像 iOS 內建 App，白底白卡、藍色按鈕，只有金額有顏色 */
   --bg: #f2f2f7;
   --card: #ffffff;
@@ -75,6 +77,8 @@
   color-scheme: only light;
 }
 :root[data-theme=fresh] {
+  --caution: #b8650d;
+  --caution-soft: #fdf0dd;
   /* 薄荷：淡綠灰底、深青綠大卡、薄荷綠按鈕 */
   --bg: #eef4f2;
   --card: #ffffff;
@@ -119,6 +123,8 @@
   color-scheme: only light;
 }
 :root[data-theme=milk] {
+  --caution: #b15a0e;
+  --caution-soft: #fdeedb;
   /* 暖杏：米白底、珊瑚橘按鈕、淡杏色大卡，溫柔不刺眼 */
   --bg: #faf5f0;
   --card: #ffffff;
@@ -163,6 +169,8 @@
   color-scheme: only light;
 }
 :root[data-theme=night] {
+  --caution: #f5b04a;
+  --caution-soft: #3a2a14;
   /* 深夜：藍黑底、深藍灰卡片、亮藍按鈕，晚上收攤不刺眼 */
   --bg: #0b0e14;
   --card: #161b24;
@@ -437,4 +445,15 @@ section[id] {
   :root:not([data-theme=night]) {
     color-scheme: only light;
   }
+}
+
+/* 提醒色（該對帳了、快到期）：每個外觀都用橘色，不跟按鈕色混在一起 */
+.text-caution {
+  color: var(--caution);
+}
+.bg-caution-soft {
+  background: var(--caution-soft);
+}
+.bg-caution {
+  background: var(--caution);
 }

@@ -268,7 +268,7 @@ function Alerts() {
   let pool = [...checks, ...a].filter((x) => !covered.has(x.topic));
   let groups = [
     { id: "now", title: "現在處理", dot: "bg-warn", items: pool.filter((x) => x.tone === "warn") },
-    { id: "soon", title: "這幾天處理", dot: "bg-flesh", items: pool.filter((x) => x.tone === "flesh") },
+    { id: "soon", title: "這幾天處理", dot: "bg-caution", items: pool.filter((x) => x.tone === "flesh") },
     { id: "fyi", title: "順手看看", dot: "bg-leaf", items: pool.filter((x) => x.tone !== "warn" && x.tone !== "flesh") },
   ].filter((g) => g.items.length);
   let total = groups.reduce((n, g) => n + g.items.length, 0);
@@ -288,7 +288,7 @@ function Alerts() {
     <Section title="今天要做的事" aside={<span className="text-sm text-muted">{total} 件</span>}>
       <div className="overflow-hidden rounded-2xl bg-card">
         {groups.map((g, gi) => {
-          let limit = g.id === "now" ? 5 : g.id === "soon" ? 2 : 0;
+          let limit = g.id === "now" ? 3 : g.id === "soon" ? 2 : 0;
           let isOpen = open[g.id] ?? false;
           let shown = isOpen ? g.items : g.items.slice(0, limit);
           let rest = g.items.length - shown.length;
@@ -649,28 +649,33 @@ export function Home() {
               <div className={cx("figure mt-1 text-[3.25rem] leading-none", m.data.opProfit < 0 ? "text-warn" : "hero-figure")}>
                 {money(m.data.opProfit)}
               </div>
-              <div className="tnum mt-2 flex gap-5 text-[0.95rem]">
-                <span>
-                  收入 <b className="text-leaf">{money(m.data.income)}</b>
-                </span>
-                <span>
-                  營業支出 <b className="text-skin">{money(m.data.opExpense)}</b>
-                </span>
-                {m.data.income > 0 && (
-                  <span className="text-muted">淨利率 {Math.round((m.data.opProfit / m.data.income) * 100)}%</span>
-                )}
+              <div className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3">
+                <div>
+                  <div className="text-xs text-muted">收入</div>
+                  <div className="tnum text-[1.05rem] font-bold text-leaf">{money(m.data.income)}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-muted">支出</div>
+                  <div className="tnum text-[1.05rem] font-bold text-skin">{money(m.data.opExpense)}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-muted">{a === "today" ? "烤了" : "淨利率"}</div>
+                  <div className="tnum text-[1.05rem] font-bold">
+                    {a === "today"
+                      ? `${num((d.data?.counts ?? []).reduce((x, c) => x + Number(c.cooked_qty ?? c.cooked ?? 0), 0))} 包`
+                      : m.data.income > 0
+                      ? `${Math.round((m.data.opProfit / m.data.income) * 100)}%`
+                      : "—"}
+                  </div>
+                </div>
               </div>
-              {m.data.income === 0 && m.data.opExpense === 0 ? (
-                <p className="mt-3 text-muted">這段期間還沒有記帳。</p>
-              ) : (
-                <MoneyBar t={m.data} />
-              )}
+              {m.data.income === 0 && m.data.opExpense === 0 && <p className="mt-3 text-sm text-muted">這段期間還沒有記帳。</p>}
             </div>
           )
         )}
       </section>
       <Btn kind="primary" big className="press mb-3 w-full" href="#/daily">
-        今天記帳（收攤後一次記完）
+        收攤記帳
       </Btn>
       <div className="mb-6 grid grid-cols-4 gap-2">
         {[
@@ -710,126 +715,40 @@ export function Home() {
       <Alerts />
       <MonthEndCheck />
       <Section
-        title="今日地瓜"
+        title={`${Number(t.slice(5, 7))} 月到目前`}
         aside={
-          d.data && d.data.counts.length > 0 ? (
-            <a href="#/daily?focus=counts" className="text-sm font-bold text-flesh-ink">
-              記數量
-            </a>
-          ) : undefined
-        }
-      >
-        {d.loading && !d.data ? (
-          <Loading />
-        ) : d.error ? (
-          <ErrorBox text={d.error} onRetry={d.reload} />
-        ) : d.data && d.data.counts.length > 0 ? (
-          <CountsCard counts={d.data.counts} />
-        ) : (
-          <a
-            href="#/daily?focus=counts"
-            className="flex min-h-14 items-center justify-between gap-3 rounded-2xl border-[1.5px] border-dashed border-line px-4 active:bg-sunk"
-          >
-            <span className="text-muted">今天還沒記地瓜數量</span>
-            <span className="font-bold text-flesh-ink">記數量 ›</span>
+          <a href="#/reports" className="text-sm font-bold text-flesh-ink">
+            報表 ›
           </a>
-        )}
-      </Section>
-      <StallRanking compact month={Number(t.slice(8)) <= 7 ? addMonths(monthStart(t), -1) : monthStart(t)} />
-      <Collapse id="home-calendar" title="攤位租金月曆" summary="這個月出攤和租金">
-        <PlanCalendar compact />
-      </Collapse>
-      <Collapse
-        id="home-month"
-        title="本月統計"
-        summary={
-          r.data?.cur ? (
-            <>
-              淨利{" "}
-              <b className={cx(Number(r.data.cur.op_profit) < 0 ? "text-warn" : "text-ink")}>
-                {money(r.data.cur.op_profit)}
-              </b>
-              ・{r.data.cur.open_days} 天
-            </>
-          ) : undefined
         }
       >
-        {r.loading && !r.data ? (
-          <Loading />
-        ) : r.error ? (
-          <ErrorBox text={r.error} onRetry={r.reload} />
-        ) : (
-          r.data &&
-          (() => {
-            let cur = r.data.cur;
-            let f = cur?.open_days ?? 0;
-            let k = r.data.rows.reduce((acc, row) => acc + Number(row.op_profit), 0);
-            let M = r.data.rows.reduce((acc, row) => acc + Number(row.income), 0);
-            let T = r.data.rows.reduce((acc, row) => acc + Number(row.op_expense), 0);
-            return (
-              <List>
-                <Row label="本月收入" value=<Money value={cur?.income ?? 0} /> />
-                <Row label="本月營業支出" value=<Money value={cur?.op_expense ?? 0} /> />
-                <Row label="本月營業淨利" strong value=<Money value={cur?.op_profit ?? 0} tone="auto" /> />
-                <Row
-                  label="營業天數"
-                  value=<span className="tnum">
-                    {f} 天{cur?.rest_days ? `\uFF08\u4F11 ${cur.rest_days}\uFF09` : ""}
-                  </span>
-                />
-                <Row label="平均每日收入" value=<Money value={f ? (cur?.income ?? 0) / f : 0} /> />
-                <Row label="平均每日淨利" value=<Money value={f ? (cur?.op_profit ?? 0) / f : 0} /> />
-                <Row
-                  label={`${t.slice(0, 4)} \u5E74\u5EA6\u71DF\u696D\u6DE8\u5229`}
-                  sub={`\u6536\u5165 ${money(M)} \u2212 \u71DF\u696D\u652F\u51FA ${money(T)}`}
-                  value=<Money value={k} tone="auto" className="font-bold" />
-                />
-                <Row
-                  label="本月扣除固定支出後"
-                  sub="營業淨利再扣生財器具、車貸、倉庫（生活開銷另外在「個人」）"
-                  value=<Money value={cur?.after_fixed ?? 0} tone="auto" />
-                  onClick={() => {
-                    location.hash = `#/reports/month?m=${monthStart(t)}`;
-                  }}
-                />
-              </List>
-            );
-          })()
-        )}
-        <a href="#/reports" className="mt-2 flex min-h-11 items-center justify-center rounded-xl text-sm font-bold text-flesh-ink active:bg-sunk">
-          看完整報表 ›
+        {(() => {
+          let cur = r.data?.cur;
+          let f = cur?.open_days ?? 0;
+          return (
+            <a href={`#/reports/month?m=${monthStart(t)}`} className="press grid grid-cols-3 gap-2 rounded-2xl bg-card p-4">
+              <span>
+                <span className="block text-xs text-muted">營業淨利</span>
+                <span className={cx("tnum block text-[1.15rem] font-bold", Number(cur?.op_profit ?? 0) < 0 && "text-warn")}>
+                  {money(cur?.op_profit ?? 0)}
+                </span>
+              </span>
+              <span>
+                <span className="block text-xs text-muted">出攤</span>
+                <span className="tnum block text-[1.15rem] font-bold">
+                  {f} 天
+                </span>
+              </span>
+              <span>
+                <span className="block text-xs text-muted">平均每天</span>
+                <span className="tnum block text-[1.15rem] font-bold">{money(f ? Number(cur?.op_profit ?? 0) / f : 0)}</span>
+              </span>
+            </a>
+          );
+        })()}
+        <a href="#/transactions" className="mt-2 flex min-h-11 items-center justify-center rounded-xl text-sm font-bold text-flesh-ink active:bg-sunk">
+          看記帳明細 ›
         </a>
-      </Collapse>
-      <Section
-        title="最近記帳"
-        aside=<a href="#/transactions" className="text-sm font-bold text-flesh-ink">
-          全部
-        </a>
-      >
-        {y.loading && !y.data ? (
-          <Loading />
-        ) : y.error ? (
-          <ErrorBox text={y.error} onRetry={y.reload} />
-        ) : v && v.length === 0 ? (
-          <Empty
-            text="目前尚無記帳資料"
-            action=<div className="flex justify-center gap-2">
-              <Btn href="#/entry?type=income">＋新增收入</Btn>
-              <Btn href="#/entry?type=expense">＋新增支出</Btn>
-            </div>
-          />
-        ) : (
-          v && (
-            <TxnList
-              txns={v}
-              onChanged={() => {
-                y.reload();
-                m.reload();
-                r.reload();
-              }}
-            />
-          )
-        )}
       </Section>
     </div>
   );

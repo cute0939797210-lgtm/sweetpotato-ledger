@@ -1,5 +1,6 @@
 import * as React from "react";
 import {
+  Badge,
   Btn,
   Card,
   Empty,
@@ -12,6 +13,7 @@ import {
   Row,
   Section,
   Sheet,
+  SubTabs,
   cx,
   parseMoney,
   useFeedback,
@@ -23,24 +25,78 @@ import { navigate } from "../lib/router.js";
 import { useQuery, useStore } from "../lib/store.jsx";
 import { db, eq, gte, isNull, lte } from "../lib/supabase.js";
 import { Rh1Component } from "./Reports.jsx";
-import { daysSince, lastReconciled } from "../lib/reconcile.js";
+import { RECONCILE_EVERY, daysSince, lastReconciled, reconcileTargets } from "../lib/reconcile.js";
 
 export function Accounts({ route }) {
   let t = route.parts[1];
   if (t === "advances") {
     return (
-      <Page title="代墊・預付租金" backTo="/accounts" wide>
+      <Page title="代墊・預付租金" backTo="/accounts/owed" wide>
         <Rh1Component />
       </Page>
     );
   }
-  if (t) {
+  if (t && t !== "owed" && t !== "check") {
     return <AccountLedger id={t} month={route.query.get("m") || monthStart(today_())} />;
   }
-  return <AccountsHome />;
+  return <AccountsHome view={t ?? ""} />;
 }
 
-function AccountsHome() {
+// 對帳：每個帳戶上次對帳是哪天，加上停車加油逐筆對帳
+function ReconcileHub() {
+  let s = useStore();
+  let today = today_();
+  let items = reconcileTargets(s).map((a) => {
+    let last = lastReconciled(a);
+    let g = daysSince(last, today);
+    let every = RECONCILE_EVERY[a.kind] ?? 30;
+    return { a, last, g, late: g === null || g >= every, every };
+  });
+  return (
+    <>
+      <Section title="帳戶對帳">
+        <List>
+          {items.map(({ a, last, g, late, every }) => (
+            <Row
+              key={a.id}
+              onClick={() => navigate(`/accounts/${a.id}`)}
+              label=<span className="text-[1.05rem] font-bold">{a.kind === "cash" ? `${a.name}點現金` : `${a.name}對存摺`}</span>
+              sub={
+                <span className={cx(late && "font-bold text-caution")}>
+                  {last ? `上次 ${shortDate(last)}（${g} 天前）` : "還沒對過"}・每 {every} 天對一次
+                </span>
+              }
+              value={late ? <span className="rounded-full bg-caution-soft px-2.5 py-1 text-sm font-bold text-caution">該對了</span> : <span className="font-bold text-leaf">✓</span>}
+            />
+          ))}
+        </List>
+      </Section>
+      <Section title="逐筆對帳">
+        <List>
+          <Row
+            onClick={() => navigate("/reconcile?cat=PARKING")}
+            label=<span className="text-[1.05rem] font-bold">停車費</span>
+            sub="跟悠遊卡、信用卡帳單一筆一筆打勾"
+          />
+          <Row
+            onClick={() => navigate("/reconcile?cat=FUEL")}
+            label=<span className="text-[1.05rem] font-bold">加油費</span>
+            sub="跟加油卡、信用卡帳單核對"
+          />
+        </List>
+      </Section>
+      <p className="px-1 text-sm text-muted">對帳時輸入存摺或點出來的實際金額，對不上會自動列出可能漏記的地方。</p>
+    </>
+  );
+}
+
+export const ACCOUNT_TABS = (view) => [
+  { href: "#/accounts", label: "帳戶", active: view === "" },
+  { href: "#/accounts/owed", label: "代墊・欠款", active: view === "owed" },
+  { href: "#/accounts/check", label: "對帳", active: view === "check" },
+];
+
+function AccountsHome({ view }) {
   let e = useStore();
   let t = useQuery(async () => {
     let [o, ...c] = await Promise.all([
@@ -91,6 +147,10 @@ function AccountsHome() {
         轉帳
       </Btn>
     >
+      <SubTabs tabs={ACCOUNT_TABS(view)} />
+      {view === "check" ? (
+        <ReconcileHub />
+      ) : (
       <QueryView
         q={t}
         loadingText="載入帳戶中…"
@@ -109,6 +169,8 @@ function AccountsHome() {
           let m = c.reduce((acc, item) => acc + Number(item.balance), 0);
           return (
             <>
+              {view === "" && (
+              <>
               <Card className="mb-4">
                 <div className="flex items-center justify-between">
                   <div className="text-muted">生意帳戶合計</div>
@@ -147,7 +209,18 @@ function AccountsHome() {
                       key={d.account_id}
                       onClick={() => navigate(`/accounts/${d.account_id}`)}
                       label=<span className="text-[1.05rem] font-bold">{d.name}</span>
-                      sub={ACCOUNT_KIND_LABELS[d.kind]}
+                      sub={(() => {
+                        let a = e.acct(d.account_id);
+                        let last = lastReconciled(a);
+                        let g = daysSince(last, today_());
+                        let late = g === null || g >= (RECONCILE_EVERY[a?.kind] ?? 30);
+                        let what = a?.kind === "cash" ? "點現金" : "對帳";
+                        return (
+                          <span className={cx(late && "font-bold text-caution")}>
+                            {last ? `上次${what} ${shortDate(last)}${late ? "・該對了" : " ✓"}` : `${ACCOUNT_KIND_LABELS[d.kind]}・還沒${what}過`}
+                          </span>
+                        );
+                      })()}
                       value={
                         __h ? (
                           <span className="tnum text-lg font-bold text-muted">******</span>
@@ -163,6 +236,22 @@ function AccountsHome() {
                   ))}
                 </List>
               </Section>
+              <a href="#/personal" className="press mb-4 flex min-h-14 items-center gap-3 rounded-2xl bg-card px-4">
+                <span className="flex-1">
+                  <span className="block font-bold">個人帳</span>
+                  <span className="block text-sm text-muted">Minnie、偉龍的家庭收入、生活開銷</span>
+                </span>
+                <span className="text-muted" aria-hidden>
+                  ›
+                </span>
+              </a>
+              <p className="px-1 text-sm text-muted">
+                餘額 = 期初 ＋ 收入 ＋ 轉入 − 支出 − 轉出 − 付款。期初餘額在「設定 → 帳戶」修改。
+              </p>
+              </>
+              )}
+              {view === "owed" && (
+              <>
               <Section
                 title="代墊（生意欠誰）"
                 aside=<a className="text-sm font-bold text-flesh-ink" href="#/entry?type=payment&kind=advance_repay">
@@ -271,20 +360,13 @@ function AccountsHome() {
                   </List>
                 )}
               </Section>
-              <p className="mb-2 px-1 text-sm text-muted">
-                Minnie、偉龍的個人帳戶在
-                <a className="inline-block py-2 font-bold text-flesh-ink underline" href="#/personal">
-                  「個人」分頁
-                </a>
-                。
-              </p>
-              <p className="px-1 text-sm text-muted">
-                餘額 = 期初 ＋ 收入 ＋ 轉入 − 支出 − 轉出 − 付款。期初餘額在「設定 → 帳戶」修改。
-              </p>
+              </>
+              )}
             </>
           );
         }}
       </QueryView>
+      )}
       <Sheet open={a !== null} onClose={() => setA(null)} title="新增：別人欠我">
         {a && (
           <>
@@ -695,7 +777,7 @@ function AccountLedger({ id, month }) {
                     let last = lastReconciled(n);
                     let g = daysSince(last, today_());
                     return (
-                      <span className={cx("text-sm", g === null || g >= (r ? 14 : 30) ? "font-bold text-flesh-ink" : "text-muted")}>
+                      <span className={cx("text-sm", g === null || g >= (r ? 14 : 30) ? "font-bold text-caution" : "text-muted")}>
                         {last ? `上次 ${shortDate(last)}（${g} 天前）` : "還沒對過"}
                       </span>
                     );

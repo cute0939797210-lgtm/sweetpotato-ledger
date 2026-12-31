@@ -278,6 +278,12 @@ function Shell() {
       ? "personal"
       : a === "entry" || a === "transactions"
       ? "daily"
+      : a === "reconcile"
+      ? "accounts"
+      : a === "stall-month" || a === "portion-cost"
+      ? "reports"
+      : a === "year-end" || a === "warehouse-rent"
+      ? "more"
       : a ?? "";
   return (
     <div className="min-h-dvh md:pl-56 print:pl-0">
